@@ -253,7 +253,7 @@ function updates() {
     items.push({ at: c.created_at, who: c.author_id, icon: 'chat', short: `הגיב/ה על <strong style="font-weight:700">${esc(t?.title || '')}</strong>`, sub: `״${esc(c.body.slice(0, 80))}״`, text: `הגיב/ה על <b>${esc(t?.title || '')}</b>: ״${esc(c.body.slice(0, 80))}״`, href: `#/task/${c.task_id}` });
   }
   for (const r of state.redemptions) {
-    items.push({ at: r.created_at, who: r.chosen_by, icon: 't_gift', short: `בחר/ה את ההפתעה: <strong style="font-weight:700">${esc(r.surprise)}</strong> 🎉`, sub: '', text: `בחר/ה את ההפתעה: <b>${esc(r.surprise)}</b> 🎉`, href: '#/rewards' });
+    items.push({ at: r.created_at, who: r.chosen_by, icon: 't_gift', short: `בחר/ה פינוק: <strong style="font-weight:700">${esc(r.surprise)}</strong> 🎉`, sub: '', text: `בחר/ה פינוק: <b>${esc(r.surprise)}</b> 🎉`, href: '#/rewards' });
   }
   items.sort((a, b) => (a.at < b.at ? 1 : -1));
   return items.slice(0, 50).map((u) => ({ ...u, unread: u.at > seen && u.who !== mine }));
@@ -383,7 +383,7 @@ function screenHome() {
         <div style="display:flex;gap:10px">${stat(overdue, 'באיחור', '#/tasks?when=overdue', overdue > 0)}${stat(week, 'השבוע', '#/tasks?when=week')}${stat(whenever, 'מתישהו', '#/whenever')}</div>
       </div>
       <a href="#/rewards" style="display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:16px;background:#FFFFFF;border:1px solid ${C.line};color:${C.ink};text-decoration:none">
-        <div style="display:flex;align-items:center;gap:10px">${coin(28)}<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">קופת ההפתעות</span><span style="font-size:12.5px;color:${C.muted}">${total >= 100 ? 'הגעתם ל-100! זמן לבחור הפתעה 🎉' : `עוד ${100 - total} מטבעות להפתעה`}</span></span><span style="font-size:18px;font-weight:600">${total}<span style="font-size:13px;font-weight:400;color:${C.muted}">/100</span></span>${ic('back', 16, C.muted)}</div>
+        <div style="display:flex;align-items:center;gap:10px">${coin(28)}<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">קופת הפינוקים</span><span style="font-size:12.5px;color:${C.muted}">${total >= 100 ? 'הגעתם ל-100! זמן לבחור פינוק 🎉' : `עוד ${100 - total} מטבעות לפינוק`}</span></span><span style="font-size:18px;font-weight:600">${total}<span style="font-size:13px;font-weight:400;color:${C.muted}">/100</span></span>${ic('back', 16, C.muted)}</div>
         <div aria-hidden="true" style="height:8px;border-radius:4px;background:#EBEBF0;overflow:hidden;display:flex">${state.members.map((m) => `<span style="width:${Math.min(100, per[m.id] || 0)}%;background:${colorsOf(m)[0]}"></span>`).join('')}</div>
       </a>
       <section style="display:flex;flex-direction:column;gap:8px">${sectionHead('מי אחראי על מה')}
@@ -609,6 +609,7 @@ function screenTask(id) {
         ${detailRow('flag', 'עדיפות', `<span style="display:inline-flex;align-items:center;gap:4px;color:${C.ink};font-weight:400">${ic(PRIO[t.priority].icon, 14, PRIO[t.priority].color, 2.2)}${PRIO[t.priority].label}</span>`, '', `#/edit/${t.id}`)}
         ${!parent ? detailRow('list', 'נושא', t.topic ? topicTag(t.topic).replace('font-size:', 'font-size:14px;') : `<span style="color:${C.muted};font-weight:400">בלי נושא</span>`, '', `#/edit/${t.id}`) : ''}
       </div>
+      ${t.status !== 'done' ? gcalBtn(t, 48) : ''}
       ${showSubs ? `<section aria-labelledby="s-h" style="display:flex;flex-direction:column;background:#FFFFFF;border-radius:16px;border:1px solid ${C.line};padding:14px 14px 4px">
         <div style="display:flex;align-items:center;gap:8px;padding-bottom:10px"><h2 id="s-h" style="margin:0;font-size:16px;font-weight:500">תתי משימות</h2>${subs.length ? `<span style="font-size:13px;color:${C.muted}">${subDone} מתוך ${subs.length} בוצעו</span>` : ''}</div>
         ${subs.length ? `<div role="progressbar" aria-valuenow="${Math.round((subDone / subs.length) * 100)}" aria-valuemin="0" aria-valuemax="100" style="height:6px;border-radius:3px;background:${C.grey};margin-bottom:10px;overflow:hidden"><div style="width:${(subDone / subs.length) * 100}%;height:100%;border-radius:3px;background:#49B64E"></div></div>` : ''}
@@ -621,9 +622,6 @@ function screenTask(id) {
         <form data-form="comment" data-id="${t.id}" style="display:flex;align-items:center;gap:8px;padding:6px;padding-inline-start:14px;border-radius:14px;background:#FFFFFF;border:1px solid ${C.field}"><input name="body" id="c-new" placeholder="הוספת תגובה או עדכון…" aria-label="הוספת תגובה" style="flex:1;min-width:0;height:40px;border:0;outline:none;background:transparent;font-size:15px;color:${C.ink}"><button aria-label="שליחת תגובה" style="width:44px;height:44px;border-radius:12px;border:0;background:${C.ink};display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0"><span style="display:flex;transform:scaleX(-1)">${ic('send', 18, '#FFFFFF')}</span></button></form>
       </section>
     </main>
-    <div style="padding:14px 20px calc(30px + var(--safe-bottom));position:sticky;bottom:0;background:linear-gradient(rgba(248,248,250,0), ${C.ground} 30%)">
-      <button data-action="toggle" data-id="${t.id}" style="width:100%;height:54px;border-radius:14px;border:0;background:${C.ink};color:#FFFFFF;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer">${t.status === 'done' ? `${ic('redo', 20, '#FFFFFF')}החזרה לביצוע` : `${ic('check', 20, '#FFFFFF', 2.6)}סימון כבוצע`}</button>
-    </div>
     ${ui.statusOpen === t.id ? '<div data-action="status-close" style="position:fixed;inset:0;z-index:20"></div>' : ''}
   </div>`;
 }
@@ -662,7 +660,7 @@ function screenForm(id, params) {
         <div style="display:flex;flex-direction:column;gap:12px;padding-top:4px;border-top:1px solid ${C.line}">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:16px"><span style="display:flex;flex-direction:column;gap:2px"><span style="display:flex;align-items:center;gap:6px;font-size:14px;font-weight:700">${ic('calendar', 16, C.ink)}תאריך יעד</span><span style="font-size:13px;color:${C.muted}">עד מתי המשימה צריכה להסתיים</span></span>${switchBtn(f.hasDate, 'הגדרת תאריך יעד', `data-action="set" data-key="hasDate" data-val="${!f.hasDate}"`)}</div>
           ${f.hasDate ? `<label style="${inputSt};display:flex;align-items:center;justify-content:space-between;cursor:pointer;position:relative"><span>${f.due_date ? fmtLong(f.due_date) : 'בחירת תאריך'}</span>${ic('calendar', 18, C.muted)}<input type="date" id="f-date" data-bind="due_date" value="${esc(f.due_date)}" aria-label="תאריך יעד" style="position:absolute;inset:0;opacity:0;width:100%;cursor:pointer"></label>
-          <div style="display:flex;align-items:center;gap:10px;padding:0 2px;opacity:.55">${ic('calendar', 16, C.muted)}<span style="flex:1;font-size:14px">להוסיף ליומן גוגל</span>${soon}</div>` : ''}
+          <p style="margin:0;display:flex;align-items:center;gap:8px;font-size:13px;color:${C.muted}">${ic('calendar', 15, C.muted)}אחרי השמירה אפשר להוסיף את המשימה ליומן גוגל</p>` : ''}
           <p style="margin:0;font-size:13px;color:${C.muted};line-height:1.45">בלי תאריך? המשימה תעבור ל״מתישהו״ ולא תסומן כבאיחור.</p>
         </div>
         ${isSub ? '' : `<div style="display:flex;flex-direction:column;gap:12px;border-top:1px solid ${C.line};padding-top:16px"><span style="display:flex;flex-direction:column;gap:2px"><span style="display:flex;align-items:center;gap:6px;font-size:14px;font-weight:700">${ic('repeat', 16, C.ink)}חוזרת על עצמה?</span><span style="font-size:13px;color:${C.muted}">כשמסמנים כבוצע, המשימה הבאה נוצרת לבד עם אותן תתי משימות</span></span>
@@ -681,6 +679,16 @@ function screenForm(id, params) {
 }
 
 // ---------------------------------------------------------------- created
+function gcalUrl(t) {
+  if (!t?.due_date) return '';
+  const d = t.due_date.replace(/-/g, '');
+  const n = new Date(t.due_date + 'T12:00:00'); n.setDate(n.getDate() + 1);
+  const e = `${n.getFullYear()}${String(n.getMonth() + 1).padStart(2, '0')}${String(n.getDate()).padStart(2, '0')}`;
+  const details = [t.notes || '', 'נוצר באפליקציית הבית שלנו'].filter(Boolean).join('\n\n');
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: t.title, dates: `${d}/${e}`, details });
+  return `https://calendar.google.com/calendar/render?${q}`;
+}
+const gcalBtn = (t, h = 52) => t?.due_date ? `<a href="${esc(gcalUrl(t))}" target="_blank" rel="noopener" style="height:${h}px;border-radius:14px;border:1px solid ${C.field};box-sizing:border-box;background:#FFFFFF;color:${C.ink};text-decoration:none;font-size:15px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:8px">${ic('calendar', 18, C.ink)}הוספה ליומן גוגל</a>` : '';
 function screenCreated(id) {
   const t = state.tasks.find((x) => x.id === id);
   const p = partner();
@@ -697,6 +705,7 @@ function screenCreated(id) {
     </main>
     <div style="padding:12px 20px calc(30px + var(--safe-bottom));display:flex;flex-direction:column;gap:10px">
       <a href="#/tasks" style="height:54px;border-radius:14px;background:${C.ink};color:#FFFFFF;text-decoration:none;font-size:16px;font-weight:600;display:flex;align-items:center;justify-content:center">חזרה למשימות</a>
+      ${gcalBtn(t)}
       <a href="#/new" style="height:52px;border-radius:14px;border:1px solid ${C.field};box-sizing:border-box;color:${C.ink};text-decoration:none;font-size:16px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:8px">${ic('plus', 18, C.ink, 2)}יצירת משימה נוספת</a>
     </div></div>`;
 }
@@ -740,42 +749,46 @@ function screenRewards() {
   const iPick = unlocked && (tie || leader?.id === me()?.id);
   if (unlocked && iPick) return screenRewardPick(per);
   const lastR = state.redemptions[0];
-  const ideaChip = (i) => `<span style="display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 6px 0 12px;border-radius:10px;background:#FFFFFF;border:1px solid ${C.line};font-size:14px">${ic('t_gift', 16, '#4F46E5', 2)}${esc(i.label)}<button aria-label="מחיקת ${esc(i.label)}" data-action="del-idea" data-id="${i.id}" style="width:26px;height:26px;border:0;background:none;display:flex;align-items:center;justify-content:center;cursor:pointer">${ic('x', 13, C.muted, 2.4)}</button></span>`;
+  const ideaChip = (i) => `<span style="display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 6px 0 12px;border-radius:10px;background:#FFFFFF;border:1px solid ${C.line};font-size:14px">${i.url ? `<a href="${esc(i.url)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;color:${C.ink};text-decoration:none">${esc(i.label)}${ic('link', 14, C.link, 2)}</a>` : esc(i.label)}<button aria-label="מחיקת ${esc(i.label)}" data-action="del-idea" data-id="${i.id}" style="width:26px;height:26px;border:0;background:none;display:flex;align-items:center;justify-content:center;cursor:pointer">${ic('x', 13, C.muted, 2.4)}</button></span>`;
   const person = (m) => `<div style="flex:1;display:flex;align-items:center;gap:10px;padding:12px;border-radius:14px;background:#FFFFFF;border:1px solid ${C.line}">${av(m, 32)}<span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:13px;color:${C.muted}">${esc(m.display_name)} צבר/ה</span><span style="display:inline-flex;align-items:center;gap:4px;font-size:17px;font-weight:600">${per[m.id] || 0}${coin(16)}</span></span></div>`;
   return `<div class="screen">
     <header style="padding:12px 8px 0;display:flex"><a href="#/home" style="display:inline-flex;align-items:center;gap:2px;height:44px;padding:0 8px;color:${C.ink};text-decoration:none;font-size:15px;font-weight:600">${ic('right', 20, C.ink)}בית</a></header>
     <main style="display:flex;flex-direction:column;gap:18px;padding:0 20px">
-      <div style="display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center">${jar(total, 210)}<h1 style="margin:0;font-size:24px;font-weight:500">קופת ההפתעות</h1>
-        <p style="margin:0;font-size:14.5px;color:${C.muted}">${unlocked ? 'הקופה מלאה! 🎉' : `עוד <b style="color:${C.ink};font-weight:600">${100 - total} מטבעות</b> ואתם פותחים הפתעה`}</p></div>
-      ${unlocked ? `<section style="display:flex;align-items:center;gap:12px;padding:14px;border-radius:14px;background:${colorsOf(leader)[1]}">${av(leader, 36)}<span style="flex:1"><b style="font-weight:600">הגעתם ל-100!</b><br><span style="font-size:13px">${esc(leader.display_name)} צבר/ה הכי הרבה, ולכן הוא/היא בוחר/ת את ההפתעה.</span></span></section>` : ''}
+      <div style="display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center">${jar(total, 210)}<h1 style="margin:0;font-size:24px;font-weight:500">קופת הפינוקים</h1>
+        <p style="margin:0;font-size:14.5px;color:${C.muted}">${unlocked ? 'הקופה מלאה! 🎉' : `עוד <b style="color:${C.ink};font-weight:600">${100 - total} מטבעות</b> ומישהו מכם זוכה בפינוק`}</p></div>
+      ${unlocked ? `<section style="display:flex;align-items:center;gap:12px;padding:14px;border-radius:14px;background:${colorsOf(leader)[1]}">${av(leader, 36)}<span style="flex:1"><b style="font-weight:600">הגעתם ל-100!</b><br><span style="font-size:13px">${esc(leader.display_name)} צבר/ה הכי הרבה, ולכן בוחר/ת פינוק אישי.</span></span></section>` : ''}
       <div style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:baseline;justify-content:space-between"><span style="display:inline-flex;align-items:center;gap:6px;font-size:22px;font-weight:600">${total}${coin(20)}</span><span style="font-size:13px;color:${C.muted}">מתוך 100</span></div>
         <div role="progressbar" aria-valuenow="${total}" aria-valuemin="0" aria-valuemax="100" aria-label="התקדמות הקופה" style="height:12px;border-radius:6px;background:#EBEBF0;overflow:hidden;display:flex">${state.members.map((m) => `<span style="width:${Math.min(100, per[m.id] || 0)}%;background:${colorsOf(m)[0]}"></span>`).join('')}</div>
         <div style="display:flex;gap:14px;font-size:12.5px;color:${C.muted}">${state.members.map((m) => `<span style="display:inline-flex;align-items:center;gap:6px"><span style="width:8px;height:8px;border-radius:50%;background:${colorsOf(m)[0]}"></span>${esc(m.display_name)} ${per[m.id] || 0}</span>`).join('')}</div></div>
       <div style="display:flex;gap:10px">${state.members.map(person).join('')}</div>
-      ${p && !unlocked ? `<section style="display:flex;flex-direction:column;gap:10px">${sectionHead('מי בוחר את ההפתעה?')}<div style="display:flex;align-items:center;gap:12px;padding:14px;border-radius:14px;background:${colorsOf(leader)[1]}">${av(leader, 36)}<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600;color:${colorsOf(leader)[2]}">${tie ? 'כרגע יש שוויון' : `${esc(leader.display_name)} מוביל/ה ב-${lead} מטבעות`}</span><span style="font-size:12.5px;line-height:1.45">מי שצבר יותר מטבעות כשהקופה מגיעה ל-100 בוחר את ההפתעה</span></span></div></section>` : ''}
-      <section style="display:flex;flex-direction:column;gap:10px">${sectionHead('רעיונות להפתעה · משותף לשניכם')}<div style="display:flex;flex-wrap:wrap;gap:8px">${state.ideas.map(ideaChip).join('')}
-        <form data-form="idea" style="display:inline-flex"><label style="display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 12px;border-radius:10px;border:1px dashed ${C.field};color:${C.link};font-size:14px">${ic('plus', 16, C.link, 2)}<input name="label" placeholder="הוספת רעיון" aria-label="רעיון חדש" maxlength="80" style="border:0;outline:none;background:none;width:96px;font-size:14px;color:${C.ink}"></label></form></div></section>
+      ${p && !unlocked ? `<section style="display:flex;flex-direction:column;gap:10px">${sectionHead('מי מקבל את הפינוק?')}<div style="display:flex;align-items:center;gap:12px;padding:14px;border-radius:14px;background:${colorsOf(leader)[1]}">${av(leader, 36)}<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600;color:${colorsOf(leader)[2]}">${tie ? 'כרגע יש שוויון' : `${esc(leader.display_name)} מוביל/ה ב-${lead} מטבעות`}</span><span style="font-size:12.5px;line-height:1.45">מי שצבר יותר מטבעות כשהקופה מגיעה ל-100 בוחר פינוק אישי לעצמו</span></span></div></section>` : ''}
+      <section style="display:flex;flex-direction:column;gap:10px">${sectionHead('רעיונות לפינוק אישי · משותף לשניכם')}<div style="display:flex;flex-wrap:wrap;gap:8px">${state.ideas.map(ideaChip).join('')}
+        ${ui.ideaOpen ? '' : `<button type="button" data-action="idea-open" style="display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 12px;border-radius:10px;background:none;border:1px dashed ${C.field};color:${C.link};font-size:14px;cursor:pointer;font-family:inherit">${ic('plus', 16, C.link, 2)}הוספת רעיון</button>`}</div>
+        ${ui.ideaOpen ? `<form data-form="idea" style="display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;background:#FFFFFF;border:1px solid ${C.line}"><span style="font-size:14px;font-weight:600">רעיון חדש</span>
+          <input name="label" id="idea-label" required maxlength="80" aria-label="שם הרעיון" placeholder="למשל: אוזניות חדשות" style="height:44px;padding:0 12px;border-radius:10px;border:1px solid ${C.field};background:#FFFFFF;font-size:15px;color:${C.ink};font-family:inherit;outline:none;width:100%;box-sizing:border-box">
+          <div style="position:relative;display:flex;align-items:center"><span style="position:absolute;right:12px;display:flex;pointer-events:none">${ic('link', 14, C.link, 2)}</span><input name="url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" dir="ltr" aria-label="קישור למוצר" placeholder="קישור למוצר אונליין (לא חובה)" style="height:44px;padding:0 12px;border-radius:10px;border:1px solid ${C.field};background:#FFFFFF;font-size:15px;color:${C.ink};font-family:inherit;outline:none;width:100%;box-sizing:border-box;padding-right:34px;text-align:right"></div>
+          <div style="display:flex;gap:8px"><button style="flex:1;height:44px;border-radius:12px;border:0;background:${C.ink};color:#FFFFFF;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit">הוספה</button><button type="button" data-action="idea-close" style="height:44px;padding:0 16px;border-radius:12px;border:1px solid ${C.line};background:#FFFFFF;color:${C.ink};font-size:15px;cursor:pointer;font-family:inherit">ביטול</button></div></form>` : ''}</section>
       <section style="display:flex;flex-direction:column;gap:8px">${sectionHead('איך מרוויחים')}<div style="display:flex;gap:8px">${[1, 2, 3].map((n) => `<div style="flex:1;padding:12px;border-radius:14px;background:#FFFFFF;border:1px solid ${C.line};display:flex;flex-direction:column;gap:6px;font-size:13px"><span style="display:inline-flex;align-items:center;gap:4px">${ic(PRIO[n].icon, 14, PRIO[n].color, 2.2)}${PRIO[n].label}</span><span style="display:inline-flex;align-items:center;gap:4px;font-size:16px;font-weight:600">${PRIO[n].pts}${coin(15)}</span></div>`).join('')}</div>
         <span style="padding:0 4px;font-size:12.5px;color:${C.muted};line-height:1.5">רק משימה שלמה מזכה במטבעות, לא תת משימה. משימה משותפת נותנת מטבעות לשניכם.</span></section>
       ${events.length ? `<section style="display:flex;flex-direction:column;background:#FFFFFF;border:1px solid ${C.line};border-radius:14px;padding:4px 14px 0"><h2 style="margin:0;padding:10px 0;font-size:13px;font-weight:500;color:${C.muted}">הרווחתם לאחרונה</h2>${events.slice(0, 12).map((c) => `<div style="display:flex;align-items:center;gap:12px;min-height:56px;border-top:1px solid ${C.line}">${av(member(c.user_id), 26)}<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:14.5px">${esc(c.title)}</span><span style="font-size:12.5px;color:${C.muted}">${fmtAgo(c.created_at)}</span></span><span style="display:inline-flex;align-items:center;gap:4px;font-size:14px;font-weight:600;color:#B7791F">+${c.amount}${coin(16)}</span></div>`).join('')}</section>` : ''}
-      ${lastR ? `<p style="margin:0;text-align:center;font-size:13px;color:${C.muted}">ההפתעה האחרונה: <b>${esc(lastR.surprise)}</b></p>` : ''}
+      ${lastR ? `<p style="margin:0;text-align:center;font-size:13px;color:${C.muted}">הפינוק האחרון: <b>${esc(lastR.surprise)}</b></p>` : ''}
     </main></div>${nav('home')}`;
 }
 function screenRewardPick(per) {
-  const pick = (i) => { const on = ui.pick === i.label; return `<button type="button" role="radio" aria-checked="${on}" data-action="pick" data-val="${esc(i.label)}" style="display:flex;align-items:center;gap:12px;min-height:56px;padding:0 14px;border-radius:14px;background:#FFFFFF;border:${on ? `2px solid ${C.ink}` : `1px solid ${C.line}`};color:${C.ink};font-size:15px;font-weight:${on ? 600 : 400};cursor:pointer;text-align:start"><span style="width:34px;height:34px;border-radius:10px;background:#4F46E51A;display:flex;align-items:center;justify-content:center;flex-shrink:0">${ic('t_gift', 18, '#4F46E5', 2)}</span><span style="flex:1">${esc(i.label)}</span>${on ? `<span style="width:22px;height:22px;border-radius:50%;background:${C.ink};display:flex;align-items:center;justify-content:center;flex-shrink:0">${ic('check', 13, '#FFFFFF', 3)}</span>` : `<span style="width:22px;height:22px;border-radius:50%;border:1.5px solid #A9B0AB;box-sizing:border-box;flex-shrink:0"></span>`}</button>`; };
+  const pick = (i) => { const on = ui.pick === i.label; return `<button type="button" role="radio" aria-checked="${on}" data-action="pick" data-val="${esc(i.label)}" style="display:flex;align-items:center;gap:12px;min-height:56px;padding:0 14px;border-radius:14px;background:#FFFFFF;border:${on ? `2px solid ${C.ink}` : `1px solid ${C.line}`};color:${C.ink};font-size:15px;font-weight:${on ? 600 : 400};cursor:pointer;text-align:start"><span style="flex:1">${esc(i.label)}</span>${on ? `<span style="width:22px;height:22px;border-radius:50%;background:${C.ink};display:flex;align-items:center;justify-content:center;flex-shrink:0">${ic('check', 13, '#FFFFFF', 3)}</span>` : `<span style="width:22px;height:22px;border-radius:50%;border:1.5px solid #A9B0AB;box-sizing:border-box;flex-shrink:0"></span>`}</button>`; };
   const m = me();
   return `<div class="screen no-nav">
     <header style="padding:12px 8px 0;display:flex"><a href="#/home" aria-label="סגירה" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center">${ic('x', 22, C.ink, 2)}</a></header>
     <main style="flex:1;display:flex;flex-direction:column;gap:14px;padding:0 20px 20px">
       <div style="display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center">${jar(100, 168)}<h1 style="margin:4px 0 0;font-size:26px;font-weight:500">הגעתם ל-100 מטבעות!</h1>
-        <div style="display:inline-flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border-radius:999px;background:${colorsOf(m)[1]}">${av(m, 26)}<span style="font-size:14px;color:${colorsOf(m)[2]};font-weight:600">${esc(m.display_name)} צבר/ה הכי הרבה (${per[m.id] || 0}) - את/ה בוחר/ת!</span></div></div>
-      <div role="radiogroup" aria-label="בחירת הפתעה" style="display:flex;flex-direction:column;gap:8px">${state.ideas.map(pick).join('')}
-        <div style="display:flex;align-items:center;gap:10px;min-height:56px;padding:0 14px;border-radius:14px;background:#FFFFFF;border:1px dashed ${C.field}">${ic('plus', 18, C.muted, 2)}<input id="pick-other" placeholder="משהו אחר..." aria-label="הפתעה אחרת" style="flex:1;min-width:0;border:0;outline:none;background:transparent;font-size:15px;color:${C.ink}"></div></div>
+        <div style="display:inline-flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border-radius:999px;background:${colorsOf(m)[1]}">${av(m, 26)}<span style="font-size:14px;color:${colorsOf(m)[2]};font-weight:600">${esc(m.display_name)} צבר/ה הכי הרבה (${per[m.id] || 0}) - בחר/י פינוק לעצמך!</span></div></div>
+      <div role="radiogroup" aria-label="בחירת פינוק" style="display:flex;flex-direction:column;gap:8px">${state.ideas.map(pick).join('')}
+        <div style="display:flex;align-items:center;gap:10px;min-height:56px;padding:0 14px;border-radius:14px;background:#FFFFFF;border:1px dashed ${C.field}">${ic('plus', 18, C.muted, 2)}<input id="pick-other" placeholder="משהו אחר..." aria-label="פינוק אחר" style="flex:1;min-width:0;border:0;outline:none;background:transparent;font-size:15px;color:${C.ink}"></div></div>
       ${ui.error ? `<p class="err">${esc(ui.error)}</p>` : ''}
     </main>
     <div style="padding:12px 20px calc(30px + var(--safe-bottom));display:flex;flex-direction:column;gap:10px">
-      <button data-action="redeem" style="height:54px;border-radius:14px;border:0;background:${C.ink};color:#FFFFFF;font-size:16px;font-weight:600;cursor:pointer" ${ui.busy ? 'disabled' : ''}>זאת ההפתעה!</button>
-      <span style="font-size:12.5px;color:${C.muted};text-align:center">${partner() ? `${esc(partner().display_name)} יקבל/תקבל הודעה על הבחירה, ` : ''}והקופה תתאפס להפתעה הבאה</span></div></div>`;
+      <button data-action="redeem" style="height:54px;border-radius:14px;border:0;background:${C.ink};color:#FFFFFF;font-size:16px;font-weight:600;cursor:pointer" ${ui.busy ? 'disabled' : ''}>זה הפינוק שלי!</button>
+      <span style="font-size:12.5px;color:${C.muted};text-align:center">${partner() ? `${esc(partner().display_name)} יקבל/תקבל הודעה ויעזור/תעזור להגשים את הפינוק. ` : ''}הקופה תתאפס לסבב הבא</span></div></div>`;
 }
 
 // ---------------------------------------------------------------- settings / profile / invite
@@ -793,7 +806,7 @@ function screenSettings() {
       ${sec('חברי הבית', state.members.map(memberRow).join('') + `<a href="#/invite" style="display:flex;align-items:center;gap:10px;min-height:52px;border-top:1px solid ${C.line};color:${C.link};text-decoration:none;font-size:14.5px"><span style="width:36px;height:36px;border-radius:50%;border:1.5px dashed ${C.link};box-sizing:border-box;display:flex;align-items:center;justify-content:center">${ic('plus', 16, C.link, 2.5)}</span>הזמנת בן/בת משפחה</a>`)}
       ${sec('עדכונים מהבית', toggleRow('comment', 'chat', 'תגובה חדשה על משימה', 0) + toggleRow('shareddone', 'checks', 'משימה משותפת הושלמה', 1) + toggleRow('assigned', 'redo', 'משימה שויכה אליי', 2) + toggleRow('overdue', 'alert', 'משימות באיחור', 3))}
       ${sec('נושאים', TOPICS.map((tp, i) => `<a href="#/topic/${encodeURIComponent(tp.name)}" style="display:flex;align-items:center;gap:12px;min-height:52px;${sep(i)}color:${C.ink};text-decoration:none"><span style="width:30px;height:30px;border-radius:9px;background:${tp.color}1A;display:flex;align-items:center;justify-content:center">${ic(tp.icon, 16, tp.color, 1.6)}</span><span style="flex:1;font-size:14.5px">${esc(tp.name)}</span>${ic('back', 16, C.muted)}</a>`).join(''))}
-      ${sec('חיבור ליומן', `<div style="display:flex;align-items:center;gap:10px;min-height:56px;opacity:.6">${ic('calendar', 16, C.muted)}<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:14.5px">יומן גוגל שלי</span><span style="font-size:12.5px;color:${C.muted}">משימות עם תאריך יעד ייכנסו ליומן</span></span>${soon}</div>`)}
+      ${sec('יומן גוגל', `<div style="display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 0">${ic('calendar', 16, C.muted)}<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:14.5px">הוספה ליומן בלחיצה</span><span style="font-size:12.5px;color:${C.muted};line-height:1.45">בכל משימה עם תאריך יעד יש כפתור ״הוספה ליומן גוגל״. שינוי תאריך במשימה לא מתעדכן ביומן לבד.</span></span></div>`)}
       ${sec('ברירות מחדל', `<div style="display:flex;align-items:center;gap:10px;min-height:48px;opacity:.6">${ic('bell', 16, C.muted)}<span style="flex:1;font-size:14.5px">תזכורת ברירת מחדל</span>${soon}</div>`)}
       ${sec('חשבון', linkRow('#/profile', 'users', 'הפרופיל שלי', '', 0) + `<button data-action="signout" style="display:flex;align-items:center;gap:10px;min-height:48px;border:0;border-top:1px solid ${C.line};background:none;padding:0;color:${C.red};font-size:14.5px;cursor:pointer;text-align:start;width:100%">${ic('back', 16, C.red)}יציאה מהחשבון</button>`)}
       ${ui.error ? `<p class="err">${esc(ui.error)}</p>` : ''}
@@ -939,13 +952,15 @@ document.addEventListener('click', async (e) => {
   }
   if (a === 'del-idea') return run(() => api.deleteIdea(id));
   if (a === 'color') return run(() => api.updateProfile({ color: el.dataset.val }));
+  if (a === 'idea-open') { ui.ideaOpen = true; ui.error = ''; render(); document.getElementById('idea-label')?.focus(); return; }
+  if (a === 'idea-close') { ui.ideaOpen = false; ui.error = ''; return render(); }
   if (a === 'pick') { ui.pick = el.dataset.val; const o = document.getElementById('pick-other'); if (o) o.value = ''; return render(); }
   if (a === 'redeem') {
     const other = document.getElementById('pick-other')?.value.trim();
     const choice = other || ui.pick;
     if (!choice) { ui.error = 'בוחרים רעיון או כותבים משהו אחר'; return render(); }
     await run(() => api.redeem(choice));
-    if (!ui.error) { ui.pick = null; toast(`🎉 ההפתעה: ${esc(choice)}`); location.hash = '#/rewards'; }
+    if (!ui.error) { ui.pick = null; toast(`🎉 הפינוק: ${esc(choice)}`); location.hash = '#/rewards'; }
     return;
   }
   if (a === 'share-code') {
@@ -1000,7 +1015,12 @@ document.addEventListener('submit', async (e) => {
   }
   if (kind === 'idea') {
     const label = (fd.label || '').trim(); if (!label) return;
-    return run(() => api.addIdea(label));
+    let url = (fd.url || '').trim();
+    if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
+    if (url) { try { new URL(url); } catch { ui.error = 'הקישור לא תקין'; return render(); } }
+    await run(() => api.addIdea(label, url || null));
+    if (!ui.error) ui.ideaOpen = false;
+    return render();
   }
   if (kind === 'rename') {
     const n = (fd.name || '').trim(); if (!n) return;

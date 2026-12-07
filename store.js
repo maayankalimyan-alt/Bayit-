@@ -101,7 +101,7 @@ const remote = {
   updateTask: (id, patch) => after(sb.from('tasks').update(patch).eq('id', id).select().single()),
   deleteTask: (id) => after(sb.from('tasks').delete().eq('id', id)),
   addComment: (task_id, body) => after(sb.from('comments').insert({ task_id, body }).select().single()),
-  addIdea: (label) => after(sb.from('reward_ideas').insert({ label }).select().single()),
+  addIdea: (label, url = null) => after(sb.from('reward_ideas').insert(url ? { label, url } : { label }).select().single()),
   deleteIdea: (id) => after(sb.from('reward_ideas').delete().eq('id', id)),
   redeem: (surprise) => after(sb.rpc('redeem_surprise', { p_surprise: surprise })),
   rename: (display_name) => after(sb.from('profiles').update({ display_name }).eq('id', state.session.userId)),
@@ -166,7 +166,7 @@ function demoSeed() {
     { id: uuid(), user_id: M, title: 'לקנות מתנה לאמא', amount: 15, created_at: ago(70) },
     { id: uuid(), user_id: R, title: 'לתקן את הברז', amount: 10, created_at: ago(90) },
   ];
-  state.ideas = ['ארוחה זוגית במסעדה', 'עיסוי זוגי', 'יום ספא', 'הופעה', 'סופ״ש בצימר'].map((label) => ({ id: uuid(), label, created_by: M }));
+  state.ideas = ['ארוחת בוקר במיטה', 'עיסוי', 'יום ספא', 'ערב חופשי עם חברים', 'בוקר של שינה מאוחרת'].map((label) => ({ id: uuid(), label, created_by: M }));
   state.redemptions = [];
 }
 
@@ -212,7 +212,7 @@ const demo = {
     state.tasks = state.tasks.filter((t) => !kill.has(t.id)); emit();
   },
   addComment: async (task_id, body) => { state.comments.push({ id: uuid(), task_id, author_id: state.me.id, body, created_at: new Date().toISOString() }); emit(); },
-  addIdea: async (label) => { state.ideas.push({ id: uuid(), label, created_by: state.me.id }); emit(); },
+  addIdea: async (label, url = null) => { state.ideas.push({ id: uuid(), label, url, created_by: state.me.id }); emit(); },
   deleteIdea: async (id) => { state.ideas = state.ideas.filter((i) => i.id !== id); emit(); },
   redeem: async (surprise) => { state.redemptions.unshift({ id: uuid(), surprise, chosen_by: state.me.id, created_at: new Date().toISOString() }); emit(); },
   rename: async (name) => { state.me.display_name = name; emit(); },
