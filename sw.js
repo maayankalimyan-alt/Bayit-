@@ -1,5 +1,5 @@
 // שומר את קבצי האפליקציה כדי שתיפתח מהר גם בקליטה חלשה. הנתונים עצמם תמיד מגיעים מהשרת.
-const CACHE = 'bayit-v10';
+const CACHE = 'bayit-v11';
 const SHELL = ['./', './index.html', './styles.css', './app.js', './store.js', './icons.js', './config.js', './vendor-supabase.js', './manifest.webmanifest'];
 self.addEventListener('install', (e) => {
   // כל קובץ בנפרד: קובץ אחד שלא נטען לא יעצור את ההתקנה

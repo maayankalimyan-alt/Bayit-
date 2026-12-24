@@ -213,14 +213,22 @@ function demoClose() {
   const open = state.coins.filter((c) => !c.round_id);
   const total = open.reduce((s, c) => s + c.amount, 0);
   if (total < 100) return;
+  let over = total - 100; const carries = [];
+  const last = open[0]?.created_at; const crossing = open.filter((c) => c.created_at === last);
+  const csum = crossing.reduce((s, c) => s + c.amount, 0);
+  crossing.forEach((c, i) => {
+    const share = Math.min(c.amount, i === crossing.length - 1 ? over : Math.round((total - 100) * c.amount / csum), over);
+    if (share > 0) { c.amount -= share; over -= share; carries.push({ ...c, id: uuid(), amount: share, carry: true, round_id: null }); }
+  });
   const totals = {};
   for (const c of open) totals[c.user_id] = (totals[c.user_id] || 0) + c.amount;
   const ranked = Object.entries(totals).sort((a, b) => b[1] - a[1]);
   const winner = ranked.length > 1 && ranked[0][1] === ranked[1][1] ? null : ranked[0][0];
-  const r = { id: uuid(), number: (state.rounds[0]?.number || 0) + 1, total, totals, winner_id: winner, surprise: null, chosen_by: null, chosen_at: null,
+  const r = { id: uuid(), number: (state.rounds[0]?.number || 0) + 1, total: 100, totals, winner_id: winner, surprise: null, chosen_by: null, chosen_at: null,
     started_at: open[open.length - 1]?.created_at, ended_at: new Date().toISOString() };
   for (const c of open) c.round_id = r.id;
   state.rounds.unshift(r);
+  state.coins.unshift(...carries);
 }
 
 const demo = {
