@@ -275,7 +275,7 @@ function updates() {
 }
 
 // ============================================================ screens (לפי העיצוב)
-const APP_VERSION = '9';
+const APP_VERSION = '10';
 const C = { ink: '#1B1F1D', muted: '#5B635F', line: '#E4E7E2', field: '#C9CEC9', ground: '#F8F8FA', grey: '#F3F3F7', link: '#0FA9FF', red: '#B42318' };
 const STATUS_PILL = {
   todo: { fg: '#0FA9FF', bg: '#E3F5FF', ink: '#06639A' },
@@ -399,7 +399,7 @@ function screenHome() {
         <div style="display:flex;gap:10px">${stat(overdue, 'באיחור', '#/tasks?when=overdue', overdue > 0)}${stat(week, 'השבוע', '#/tasks?when=week')}${stat(whenever, 'מתישהו', '#/whenever')}</div>
       </div>
       <a href="#/rewards" style="display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:16px;background:#FFFFFF;border:1px solid ${C.line};color:${C.ink};text-decoration:none">
-        <div style="display:flex;align-items:center;gap:10px">${coin(28)}<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">קופת הפינוקים</span><span style="font-size:12.5px;color:${C.muted}">${pendingRound() ? (pendingRound().winner_id ? `${roundWinnerName(pendingRound())} ניצח/ה! מחכה לבחירת פינוק 🎉` : 'שוויון! מחכה לבחירת פינוק 🎉') : `עוד ${Math.max(0, 100 - total)} מטבעות לפינוק`}</span></span><span style="font-size:18px;font-weight:600">${total}<span style="font-size:13px;font-weight:400;color:${C.muted}">/100</span></span>${ic('back', 16, C.muted)}</div>
+        <div style="display:flex;align-items:center;gap:10px">${coin(28)}<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">קופת הפינוקים</span><span style="font-size:12.5px;color:${C.muted}">${pendingRound() ? `סבב ${pendingRound().number} הסתיים ${pendingRound().winner_id ? `· ${roundWinnerName(pendingRound())} ניצח/ה` : 'בשוויון'} · מחכה לבחירת פינוק 🎉` : `עוד ${Math.max(0, 100 - total)} מטבעות לפינוק`}</span></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:0">${pendingRound() ? `<span style="font-size:11.5px;color:${C.muted}">הסבב הבא</span>` : ''}<span style="font-size:18px;font-weight:600">${total}<span style="font-size:13px;font-weight:400;color:${C.muted}">/100</span></span></span>${ic('back', 16, C.muted)}</div>
         <div aria-hidden="true" style="height:8px;border-radius:4px;background:#EBEBF0;overflow:hidden;display:flex">${state.members.map((m) => `<span style="width:${Math.min(100, per[m.id] || 0)}%;background:${colorsOf(m)[0]}"></span>`).join('')}</div>
       </a>
       <section style="display:flex;flex-direction:column;gap:8px">${sectionHead('מי אחראי על מה')}
@@ -853,8 +853,8 @@ function screenRewardPick(r) {
   return `<div class="screen no-nav">
     <header style="padding:12px 8px 0;display:flex"><a href="#/home" aria-label="סגירה" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center">${ic('x', 22, C.ink, 2)}</a></header>
     <main style="flex:1;display:flex;flex-direction:column;gap:14px;padding:0 20px 20px">
-      <div style="display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center">${jar(100, 168)}<h1 style="margin:4px 0 0;font-size:26px;font-weight:500">הגעתם ל-100 מטבעות!</h1><span style="font-size:13.5px;color:${C.muted}">סבב ${r.number} הסתיים</span>
-        <div style="display:inline-flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border-radius:999px;background:${colorsOf(m)[1]}">${av(m, 26)}<span style="font-size:14px;color:${colorsOf(m)[2]};font-weight:600">${r.winner_id ? `${esc(m.display_name)} צבר/ה הכי הרבה (${per[m.id] || 0})` : `שוויון (${per[m.id] || 0})`} - בחר/י פינוק לעצמך!</span></div></div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center">${jar(100, 168)}<h1 style="margin:4px 0 0;font-size:26px;font-weight:500">הגעתם ל-100 מטבעות!</h1><span style="font-size:13.5px;color:${C.muted};max-width:300px;line-height:1.45">סבב ${r.number} נסגר ברגע שהקופה הגיעה ל-100. מטבעות שנצברו אחרי זה כבר נספרים בסבב הבא.</span>
+        <div style="display:inline-flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border-radius:999px;background:${colorsOf(m)[1]}">${av(m, 26)}<span style="font-size:14px;color:${colorsOf(m)[2]};font-weight:600">${r.winner_id ? `${esc(m.display_name)} צבר/ה הכי הרבה (${per[m.id] || 0})` : `שוויון: ${state.members.map((x) => `${esc(x.display_name)} ${per[x.id] || 0}`).join(' · ')}`} - בחר/י פינוק לעצמך!</span></div></div>
       <div role="radiogroup" aria-label="בחירת פינוק" style="display:flex;flex-direction:column;gap:8px">${state.ideas.map(pick).join('')}
         <div style="display:flex;align-items:center;gap:10px;min-height:56px;padding:0 14px;border-radius:14px;background:#FFFFFF;border:1px dashed ${C.field}">${ic('plus', 18, C.muted, 2)}<input id="pick-other" placeholder="משהו אחר..." aria-label="פינוק אחר" style="flex:1;min-width:0;border:0;outline:none;background:transparent;font-size:15px;color:${C.ink}"></div></div>
       ${ui.error ? `<p class="err">${esc(ui.error)}</p>` : ''}
