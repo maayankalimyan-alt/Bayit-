@@ -275,6 +275,7 @@ function updates() {
 }
 
 // ============================================================ screens (לפי העיצוב)
+const APP_VERSION = '9';
 const C = { ink: '#1B1F1D', muted: '#5B635F', line: '#E4E7E2', field: '#C9CEC9', ground: '#F8F8FA', grey: '#F3F3F7', link: '#0FA9FF', red: '#B42318' };
 const STATUS_PILL = {
   todo: { fg: '#0FA9FF', bg: '#E3F5FF', ink: '#06639A' },
@@ -882,20 +883,32 @@ function pushRow() {
   const on = !!ui.pushOn;
   return `<div style="display:flex;align-items:center;gap:10px;min-height:60px">${ic('alert', 16, C.muted)}<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:14.5px">פוש על משימות באיחור</span><span style="font-size:12.5px;color:${C.muted}">כל יום ב-10:00, רק על המשימות שלך והמשותפות</span></span>${switchBtn(on, 'פוש על משימות באיחור', `data-action="push-toggle"`)}</div>
     ${on ? `<button data-action="push-test" style="display:flex;align-items:center;gap:10px;min-height:44px;border:0;border-top:1px solid ${C.line};background:none;padding:0;color:${C.link};font-size:14px;cursor:pointer;text-align:start;width:100%;font-family:inherit">${ic('bell', 16, C.link)}שליחת התראת בדיקה</button>` : ''}
-    ${ui.pushBusy ? `<p style="margin:0 0 12px;font-size:12.5px;color:${C.muted}">מפעילים…</p>` : ''}
+    ${ui.pushBusy ? `<p style="margin:0 0 12px;font-size:12.5px;color:${C.muted}">${typeof ui.pushBusy === 'string' ? esc(ui.pushBusy) : 'רגע…'}</p>` : ''}
     ${ui.pushError ? `<p role="alert" style="margin:0 0 12px;font-size:13px;color:${C.red};line-height:1.45">${esc(ui.pushError)}</p>` : ''}
     ${isIOS() && !standalone() ? `<p style="margin:0 0 12px;font-size:12.5px;color:${C.muted};line-height:1.45">באייפון התראות עובדות רק כשפותחים את האפליקציה מהאייקון במסך הבית.</p>` : ''}`;
+}
+const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
+const pushStep = (t) => { ui.pushBusy = t; render(); };
+async function swReady() {
+  let reg = await navigator.serviceWorker.getRegistration();
+  if (!reg) reg = await navigator.serviceWorker.register('./sw.js');
+  if (reg.active) return reg;
+  return withTimeout(navigator.serviceWorker.ready, 15000, 'רכיב הרקע של האפליקציה לא עלה. סגרו את האפליקציה לגמרי, פתחו שוב ונסו');
 }
 async function enablePush() {
   if (!pushSupported()) throw new Error(isIOS() ? 'באייפון צריך לפתוח את האפליקציה מהאייקון במסך הבית, ואז להפעיל' : 'הדפדפן הזה לא תומך בהתראות');
   if (isIOS() && !standalone()) throw new Error('באייפון צריך לפתוח את האפליקציה מהאייקון במסך הבית, ואז להפעיל');
-  const perm = await Notification.requestPermission();
-  if (perm !== 'granted') throw new Error('ההתראות חסומות. אפשר לאשר אותן בהגדרות הטלפון, תחת האפליקציה או הדפדפן');
-  const key = await api.pushKey();
-  const reg = await navigator.serviceWorker.ready;
+  pushStep('שלב 1/4 · מבקשים אישור להתראות…');
+  const perm = Notification.permission === 'granted' ? 'granted' : await withTimeout(Notification.requestPermission(), 60000, 'לא התקבלה תשובה לבקשת האישור');
+  if (perm !== 'granted') throw new Error(perm === 'denied' ? 'ההתראות חסומות לאפליקציה. אפשר לאשר אותן בהגדרות הטלפון ← אפליקציות ← הבית שלנו (או הדפדפן) ← התראות' : 'לא אושרו התראות. נסו שוב ולחצו "אפשר"');
+  pushStep('שלב 2/4 · מתחברים לשירות ההתראות…');
+  const key = await withTimeout(api.pushKey(), 20000, 'שירות ההתראות לא ענה. בדקו את האינטרנט ונסו שוב');
+  pushStep('שלב 3/4 · מכינים את הטלפון…');
+  const reg = await swReady();
   let sub = await reg.pushManager.getSubscription();
-  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) });
-  await api.savePushSub(sub.toJSON());
+  if (!sub) sub = await withTimeout(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) }), 30000, 'הטלפון לא הצליח להירשם להתראות. נסו שוב בעוד רגע');
+  pushStep('שלב 4/4 · שומרים…');
+  await withTimeout(api.savePushSub(sub.toJSON()), 20000, 'השמירה בשרת לא הצליחה. נסו שוב');
 }
 async function disablePush() {
   const sub = await currentPushSub();
@@ -920,6 +933,7 @@ function screenSettings() {
       ${sec('ברירות מחדל', `<div style="display:flex;align-items:center;gap:10px;min-height:48px;opacity:.6">${ic('bell', 16, C.muted)}<span style="flex:1;font-size:14.5px">תזכורת ברירת מחדל</span>${soon}</div>`)}
       ${sec('חשבון', linkRow('#/profile', 'users', 'הפרופיל שלי', '', 0) + `<button data-action="signout" style="display:flex;align-items:center;gap:10px;min-height:48px;border:0;border-top:1px solid ${C.line};background:none;padding:0;color:${C.red};font-size:14.5px;cursor:pointer;text-align:start;width:100%">${ic('back', 16, C.red)}יציאה מהחשבון</button>`)}
       ${ui.error ? `<p class="err">${esc(ui.error)}</p>` : ''}
+      <p style="margin:0;text-align:center;font-size:12px;color:${C.muted}">גרסה ${APP_VERSION}</p>
     </main></div>${nav('settings')}`;
 }
 function screenProfile() {
