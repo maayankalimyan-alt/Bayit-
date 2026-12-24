@@ -13,7 +13,10 @@ export const state = {
   comments: [],
   coins: [],
   ideas: [],
-  redemptions: [],
+  rounds: [],
+  topics: [],
+  shopping: [],
+  shopHistory: [],
 };
 export function onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 function emit() { listeners.forEach((fn) => fn(state)); }
@@ -38,7 +41,7 @@ async function setSession(session) {
   if (uid && state.session?.userId === uid && state.ready) return;
   state.session = uid ? { userId: uid, email: session.user.email } : null;
   if (!uid) {
-    Object.assign(state, { me: null, household: null, members: [], tasks: [], comments: [], coins: [], ideas: [], redemptions: [] });
+    Object.assign(state, { me: null, household: null, members: [], tasks: [], comments: [], coins: [], ideas: [], rounds: [], topics: [], shopping: [], shopHistory: [] });
     if (channel) { sb.removeChannel(channel); channel = null; }
     state.ready = true; emit(); return;
   }
@@ -55,19 +58,22 @@ async function sbRefresh() {
   const me = check(await sb.from('profiles').select('*').eq('id', uid).maybeSingle());
   state.me = me;
   if (!me?.household_id) {
-    Object.assign(state, { household: null, members: [], tasks: [], comments: [], coins: [], ideas: [], redemptions: [] });
+    Object.assign(state, { household: null, members: [], tasks: [], comments: [], coins: [], ideas: [], rounds: [], topics: [], shopping: [], shopHistory: [] });
     return;
   }
-  const [household, members, tasks, comments, coins, ideas, redemptions] = await Promise.all([
+  const [household, members, tasks, comments, coins, ideas, rounds, topics, shopAll] = await Promise.all([
     sb.from('households').select('*').eq('id', me.household_id).single().then(check),
     sb.from('profiles').select('*').eq('household_id', me.household_id).order('created_at').then(check),
     sb.from('tasks').select('*').order('created_at').then(check),
     sb.from('comments').select('*').order('created_at').then(check),
     sb.from('coin_events').select('*').order('created_at', { ascending: false }).then(check),
     sb.from('reward_ideas').select('*').order('created_at').then(check),
-    sb.from('redemptions').select('*').order('created_at', { ascending: false }).then(check),
+    sb.from('rounds').select('*').order('number', { ascending: false }).then(check),
+    sb.from('topics').select('*').order('created_at').then(check),
+    sb.from('shopping_items').select('*').order('created_at', { ascending: false }).limit(400).then(check),
   ]);
-  Object.assign(state, { household, members, tasks, comments, coins, ideas, redemptions });
+  Object.assign(state, { household, members, tasks, comments, coins, ideas, rounds, topics,
+    shopping: shopAll.filter((i) => !i.archived).reverse(), shopHistory: [...new Set(shopAll.filter((i) => i.archived).map((i) => i.name))] });
 }
 
 function scheduleRefresh() {
@@ -78,7 +84,7 @@ function scheduleRefresh() {
 function subscribe() {
   if (channel) return;
   channel = sb.channel('bayit');
-  for (const t of ['tasks', 'comments', 'coin_events', 'reward_ideas', 'redemptions', 'profiles']) {
+  for (const t of ['tasks', 'comments', 'coin_events', 'reward_ideas', 'rounds', 'topics', 'shopping_items', 'profiles']) {
     channel.on('postgres_changes', { event: '*', schema: 'public', table: t }, scheduleRefresh);
   }
   channel.subscribe();
@@ -103,7 +109,26 @@ const remote = {
   addComment: (task_id, body) => after(sb.from('comments').insert({ task_id, body }).select().single()),
   addIdea: (label, url = null) => after(sb.from('reward_ideas').insert(url ? { label, url } : { label }).select().single()),
   deleteIdea: (id) => after(sb.from('reward_ideas').delete().eq('id', id)),
-  redeem: (surprise) => after(sb.rpc('redeem_surprise', { p_surprise: surprise })),
+  addTopic: (name, color) => after(sb.from('topics').insert({ name, color }).select().single()),
+  pushKey: async () => {
+    const r = await fetch(`${cfg.SUPABASE_URL}/functions/v1/overdue-push`, { headers: { apikey: cfg.SUPABASE_ANON_KEY } });
+    if (!r.ok) throw new Error('שירות ההתראות עוד לא הותקן בשרת');
+    return (await r.json()).publicKey;
+  },
+  savePushSub: async (j) => check(await sb.from('push_subscriptions').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, user_id: state.me.id }, { onConflict: 'endpoint' })),
+  deletePushSub: async (endpoint) => check(await sb.from('push_subscriptions').delete().eq('endpoint', endpoint)),
+  testPush: async () => {
+    const { data } = await sb.auth.getSession();
+    const r = await fetch(`${cfg.SUPABASE_URL}/functions/v1/overdue-push`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: cfg.SUPABASE_ANON_KEY, Authorization: `Bearer ${data.session?.access_token}` }, body: JSON.stringify({ action: 'test' }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'שליחת הבדיקה נכשלה');
+    return j.sent || 0;
+  },
+  addShop: (name) => after(sb.from('shopping_items').insert({ name }).select().single()),
+  updateShop: (id, patch) => after(sb.from('shopping_items').update(patch).eq('id', id)),
+  deleteShop: (id) => after(sb.from('shopping_items').delete().eq('id', id)),
+  clearShop: () => after(sb.from('shopping_items').update({ archived: true }).eq('done', true).eq('archived', false)),
+  redeem: (surprise, round) => after(sb.rpc('redeem_surprise', { p_surprise: surprise, p_round: round || null })),
   rename: (display_name) => after(sb.from('profiles').update({ display_name }).eq('id', state.session.userId)),
   updateProfile: (patch) => after(sb.from('profiles').update(patch).eq('id', state.session.userId)),
   uploadAvatar: async (blob) => {
@@ -167,7 +192,10 @@ function demoSeed() {
     { id: uuid(), user_id: R, title: 'לתקן את הברז', amount: 10, created_at: ago(90) },
   ];
   state.ideas = ['ארוחת בוקר במיטה', 'עיסוי', 'יום ספא', 'ערב חופשי עם חברים', 'בוקר של שינה מאוחרת'].map((label) => ({ id: uuid(), label, created_by: M }));
-  state.redemptions = [];
+  state.rounds = [{ id: uuid(), number: 1, total: 105, totals: { [M]: 60, [R]: 45 }, winner_id: M, surprise: 'ארוחת בוקר במיטה', chosen_by: M, chosen_at: ago(24 * 9), started_at: ago(24 * 20), ended_at: ago(24 * 9) }];
+  demoClose();
+  state.shopping = ['חלב', 'עגבניות', 'לחם מחמצת', 'נייר טואלט', 'ביצים', 'קפה'].map((name, k) => ({ id: uuid(), name, done: k === 5, created_by: k % 2 ? R : M, created_at: ago(30 - k) }));
+  state.shopHistory = ['גבינה צהובה', 'מלפפונים', 'אורז', 'שמן זית'];
 }
 
 function demoAward(task, before) {
@@ -175,11 +203,24 @@ function demoAward(task, before) {
   if (task.status === 'done' && before !== 'done') {
     const pts = { 1: 5, 2: 10, 3: 15 }[task.priority] || 10;
     const who = task.assignee ? [task.assignee] : state.members.map((m) => m.id);
-    for (const u of who) state.coins.unshift({ id: uuid(), user_id: u, task_id: task.id, title: task.title, amount: pts, created_at: new Date().toISOString() });
+    for (const u of who) state.coins.unshift({ id: uuid(), user_id: u, task_id: task.id, title: task.title, amount: pts, round_id: null, created_at: new Date().toISOString() });
+    demoClose();
   } else if (before === 'done' && task.status !== 'done') {
-    const last = state.redemptions[0]?.created_at || '';
-    state.coins = state.coins.filter((c) => !(c.task_id === task.id && c.created_at > last));
+    state.coins = state.coins.filter((c) => !(c.task_id === task.id && !c.round_id));
   }
+}
+function demoClose() {
+  const open = state.coins.filter((c) => !c.round_id);
+  const total = open.reduce((s, c) => s + c.amount, 0);
+  if (total < 100) return;
+  const totals = {};
+  for (const c of open) totals[c.user_id] = (totals[c.user_id] || 0) + c.amount;
+  const ranked = Object.entries(totals).sort((a, b) => b[1] - a[1]);
+  const winner = ranked.length > 1 && ranked[0][1] === ranked[1][1] ? null : ranked[0][0];
+  const r = { id: uuid(), number: (state.rounds[0]?.number || 0) + 1, total, totals, winner_id: winner, surprise: null, chosen_by: null, chosen_at: null,
+    started_at: open[open.length - 1]?.created_at, ended_at: new Date().toISOString() };
+  for (const c of open) c.round_id = r.id;
+  state.rounds.unshift(r);
 }
 
 const demo = {
@@ -214,7 +255,19 @@ const demo = {
   addComment: async (task_id, body) => { state.comments.push({ id: uuid(), task_id, author_id: state.me.id, body, created_at: new Date().toISOString() }); emit(); },
   addIdea: async (label, url = null) => { state.ideas.push({ id: uuid(), label, url, created_by: state.me.id }); emit(); },
   deleteIdea: async (id) => { state.ideas = state.ideas.filter((i) => i.id !== id); emit(); },
-  redeem: async (surprise) => { state.redemptions.unshift({ id: uuid(), surprise, chosen_by: state.me.id, created_at: new Date().toISOString() }); emit(); },
+  pushKey: async () => { throw new Error('במצב הדגמה אין התראות'); },
+  savePushSub: async () => {}, deletePushSub: async () => {}, testPush: async () => 0,
+  addShop: async (name) => { state.shopping.push({ id: uuid(), name, done: false, created_by: state.me.id, created_at: new Date().toISOString() }); emit(); },
+  updateShop: async (id, patch) => { Object.assign(state.shopping.find((i) => i.id === id) || {}, patch); emit(); },
+  deleteShop: async (id) => { state.shopping = state.shopping.filter((i) => i.id !== id); emit(); },
+  clearShop: async () => { state.shopHistory = [...new Set([...state.shopHistory, ...state.shopping.filter((i) => i.done).map((i) => i.name)])]; state.shopping = state.shopping.filter((i) => !i.done); emit(); },
+  addTopic: async (name, color) => { state.topics.push({ id: uuid(), name, color, created_at: new Date().toISOString() }); emit(); },
+  redeem: async (surprise, round) => {
+    const r = [...state.rounds].reverse().find((x) => !x.surprise && (!round || x.id === round));
+    if (!r) throw new Error('אין כרגע סבב שמחכה לבחירת פינוק');
+    if (r.winner_id && r.winner_id !== state.me.id) throw new Error('רק מי שניצח בסבב בוחר את הפינוק');
+    Object.assign(r, { surprise, chosen_by: state.me.id, chosen_at: new Date().toISOString() }); emit();
+  },
   rename: async (name) => { state.me.display_name = name; emit(); },
   updateProfile: async (patch) => { Object.assign(state.me, patch); emit(); },
   uploadAvatar: async (blob) => {

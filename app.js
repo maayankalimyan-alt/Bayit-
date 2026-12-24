@@ -6,7 +6,18 @@ const $app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ic = (name, size = 16, color = 'currentColor', sw = 2) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0">${ICONS[name] || ''}</svg>`;
-const topicOf = (name) => TOPICS.find((t) => t.name === name);
+const allTopics = () => [...TOPICS, ...(state.topics || []).filter((c) => !TOPICS.some((t) => t.name === c.name)).map((c) => ({ name: c.name, icon: 'tag', color: c.color || '#5B635F', custom: true }))];
+const topicOf = (name) => allTopics().find((t) => t.name === name);
+const TOPIC_COLORS = ['#7C5CDB', '#0FA9FF', '#0D8A7D', '#E8833A', '#E36A9B', '#B7791F'];
+function topicCreator(ctx) {
+  const col = ui.newTopicColor || TOPIC_COLORS[0];
+  return `<div style="display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:14px;background:#FFFFFF;border:1px solid ${C.line}">
+    <span style="font-size:14px;font-weight:600">נושא חדש</span>
+    <input id="new-topic-name" maxlength="40" aria-label="שם הנושא" placeholder="למשל: חופשה משפחתית" value="${esc(ui.newTopicName || '')}" style="height:44px;padding:0 12px;border-radius:10px;border:1px solid ${C.field};background:#FFFFFF;font-size:15px;color:${C.ink};font-family:inherit;outline:none;width:100%;box-sizing:border-box">
+    <div role="radiogroup" aria-label="צבע הנושא" style="display:flex;gap:10px">${TOPIC_COLORS.map((c) => `<button type="button" role="radio" aria-checked="${c === col}" aria-label="צבע" data-action="topic-color" data-val="${c}" style="width:32px;height:32px;border-radius:50%;border:${c === col ? `2px solid ${C.ink}` : '2px solid transparent'};background:#FFFFFF;padding:2px;cursor:pointer"><span style="display:block;width:100%;height:100%;border-radius:50%;background:${c}"></span></button>`).join('')}</div>
+    <div style="display:flex;gap:8px"><button type="button" data-action="topic-add" data-ctx="${ctx}" style="flex:1;height:44px;border-radius:12px;border:0;background:${C.ink};color:#FFFFFF;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit">הוספה</button><button type="button" data-action="topic-cancel" style="height:44px;padding:0 16px;border-radius:12px;border:1px solid ${C.line};background:#FFFFFF;color:${C.ink};font-size:15px;cursor:pointer;font-family:inherit">ביטול</button></div>
+  </div>`;
+}
 const PRIO = { 3: { label: 'גבוהה', icon: 'p_high', color: '#D64545', pts: 15 }, 2: { label: 'בינונית', icon: 'p_med', color: '#F4A261', pts: 10 }, 1: { label: 'נמוכה', icon: 'p_low', color: '#3B7DD8', pts: 5 } };
 const STATUS = { todo: 'לביצוע', doing: 'בתהליך', done: 'בוצע' };
 const REPEAT = { daily: 'כל יום', weekly: 'כל שבוע', biweekly: 'כל שבועיים', monthly: 'כל חודש' };
@@ -83,9 +94,11 @@ const openParents = () => parents().filter((t) => t.status !== 'done');
 const subsOf = (id) => state.tasks.filter((t) => t.parent_id === id);
 const commentsOf = (id) => state.comments.filter((c) => c.task_id === id);
 function coinWindow() {
-  const last = state.redemptions[0]?.created_at || '';
-  return state.coins.filter((c) => c.created_at > last);
+  return state.coins.filter((c) => !c.round_id);
 }
+const pendingRound = () => [...state.rounds].sort((a, b) => a.number - b.number).find((r) => !r.surprise);
+const roundWinnerName = (r) => (r.winner_id ? esc(nameOf(r.winner_id)) : '');
+const iPickRound = (r) => !!r && (!r.winner_id || r.winner_id === me()?.id);
 function coinTotals() {
   const w = coinWindow();
   const per = {};
@@ -252,8 +265,10 @@ function updates() {
     const t = state.tasks.find((x) => x.id === c.task_id);
     items.push({ at: c.created_at, who: c.author_id, icon: 'chat', short: `הגיב/ה על <strong style="font-weight:700">${esc(t?.title || '')}</strong>`, sub: `״${esc(c.body.slice(0, 80))}״`, text: `הגיב/ה על <b>${esc(t?.title || '')}</b>: ״${esc(c.body.slice(0, 80))}״`, href: `#/task/${c.task_id}` });
   }
-  for (const r of state.redemptions) {
-    items.push({ at: r.created_at, who: r.chosen_by, icon: 't_gift', short: `בחר/ה פינוק: <strong style="font-weight:700">${esc(r.surprise)}</strong> 🎉`, sub: '', text: `בחר/ה פינוק: <b>${esc(r.surprise)}</b> 🎉`, href: '#/rewards' });
+  for (const r of state.rounds) {
+    const w = r.winner_id ? `${roundWinnerName(r)} ניצח/ה` : 'יש שוויון';
+    items.push({ at: r.ended_at, who: r.winner_id, icon: 't_gift', short: `הקופה הגיעה ל-100! <strong style="font-weight:700">${w}</strong> בסבב ${r.number} 🎉`, sub: r.surprise ? '' : 'מחכה לבחירת פינוק', text: `הקופה הגיעה ל-100! <b>${w}</b> בסבב ${r.number} 🎉`, href: '#/rewards' });
+    if (r.surprise && r.chosen_at) items.push({ at: r.chosen_at, who: r.chosen_by, icon: 't_gift', short: `בחר/ה פינוק: <strong style="font-weight:700">${esc(r.surprise)}</strong> 🎉`, sub: '', text: `בחר/ה פינוק: <b>${esc(r.surprise)}</b> 🎉`, href: '#/rewards' });
   }
   items.sort((a, b) => (a.at < b.at ? 1 : -1));
   return items.slice(0, 50).map((u) => ({ ...u, unread: u.at > seen && u.who !== mine }));
@@ -383,7 +398,7 @@ function screenHome() {
         <div style="display:flex;gap:10px">${stat(overdue, 'באיחור', '#/tasks?when=overdue', overdue > 0)}${stat(week, 'השבוע', '#/tasks?when=week')}${stat(whenever, 'מתישהו', '#/whenever')}</div>
       </div>
       <a href="#/rewards" style="display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:16px;background:#FFFFFF;border:1px solid ${C.line};color:${C.ink};text-decoration:none">
-        <div style="display:flex;align-items:center;gap:10px">${coin(28)}<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">קופת הפינוקים</span><span style="font-size:12.5px;color:${C.muted}">${total >= 100 ? 'הגעתם ל-100! זמן לבחור פינוק 🎉' : `עוד ${100 - total} מטבעות לפינוק`}</span></span><span style="font-size:18px;font-weight:600">${total}<span style="font-size:13px;font-weight:400;color:${C.muted}">/100</span></span>${ic('back', 16, C.muted)}</div>
+        <div style="display:flex;align-items:center;gap:10px">${coin(28)}<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">קופת הפינוקים</span><span style="font-size:12.5px;color:${C.muted}">${pendingRound() ? (pendingRound().winner_id ? `${roundWinnerName(pendingRound())} ניצח/ה! מחכה לבחירת פינוק 🎉` : 'שוויון! מחכה לבחירת פינוק 🎉') : `עוד ${Math.max(0, 100 - total)} מטבעות לפינוק`}</span></span><span style="font-size:18px;font-weight:600">${total}<span style="font-size:13px;font-weight:400;color:${C.muted}">/100</span></span>${ic('back', 16, C.muted)}</div>
         <div aria-hidden="true" style="height:8px;border-radius:4px;background:#EBEBF0;overflow:hidden;display:flex">${state.members.map((m) => `<span style="width:${Math.min(100, per[m.id] || 0)}%;background:${colorsOf(m)[0]}"></span>`).join('')}</div>
       </a>
       <section style="display:flex;flex-direction:column;gap:8px">${sectionHead('מי אחראי על מה')}
@@ -393,6 +408,60 @@ function screenHome() {
         </div></div></section>
       ${attention.length ? `<section style="display:flex;flex-direction:column;gap:8px">${sectionHead('דורש תשומת לב', smallLink('#/tasks', 'לכל המשימות'))}<div style="background:#FFFFFF;border:1px solid ${C.line};border-radius:14px;padding:4px 14px">${attention.map((t, i) => compactRow(t, i === 0)).join('')}</div></section>` : ''}
       ${acts.length ? `<section style="display:flex;flex-direction:column;gap:8px">${sectionHead('פעילות אחרונה', smallLink('#/updates', 'לכל העדכונים'))}<div style="background:#FFFFFF;border:1px solid ${C.line};border-radius:14px;padding:4px 14px">${acts.map((u, i) => `<a href="${u.href}" style="display:flex;align-items:flex-start;gap:10px;padding:12px 0;${i ? `border-top:1px solid ${C.line};` : ''}color:${C.ink};text-decoration:none">${av(member(u.who), 28)}<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:14px;line-height:1.45"><strong style="font-weight:700">${esc(member(u.who)?.display_name || '')}</strong> ${u.short}</span><time style="font-size:12px;color:${C.muted}">${fmtAgo(u.at)}</time></span></a>`).join('')}</div></section>` : ''}
+      ${shoppingCard()}
+    </main>
+  </div>${nav('home')}`;
+}
+
+
+// ---------------------------------------------------------------- shopping list
+const SHOP_CATS = [
+  { name: 'ירקות ופירות', icon: 't_leaf', color: '#2E8B3A', words: ['עגבני', 'מלפפון', 'בצל', 'שום', 'תפוח', 'בננ', 'לימון', 'גזר', 'פלפל', 'חסה', 'אבוקדו', 'תפוז', 'ענב', 'תות', 'פטרוזיליה', 'כוסברה', 'שמיר', 'נענע', 'קישוא', 'חציל', 'ברוקולי', 'כרובית', 'כרוב', 'בטטה', 'אגס', 'אבטיח', 'מלון', 'פטריות', 'ירק', 'פרי', 'פירות'] },
+  { name: 'מוצרי חלב וביצים', icon: 't_milk', color: '#0FA9FF', words: ['חלב', 'גבינ', 'יוגורט', 'קוטג', 'שמנת', 'חמאה', 'ביצ', 'לבן', 'מעדן', 'בולגרית', 'צפתית', 'מוצרלה', 'פרמזן'] },
+  { name: 'לחם ומאפים', icon: 't_bread', color: '#B7791F', words: ['לחם', 'פית', 'לחמני', 'חלה', 'באגט', 'טורטיה', 'עוגה', 'עוגיות', 'קרקר', 'מאפ', 'בייגל'] },
+  { name: 'בשר ודגים', icon: 't_fish', color: '#D64545', words: ['עוף', 'חזה', 'שניצל', 'בשר', 'טחון', 'סטייק', 'כבד', 'נקניק', 'פרגית', 'דג', 'סלמון', 'טונה', 'הודו', 'קבב'] },
+  { name: 'מזווה', icon: 't_box', color: '#E8833A', words: ['אורז', 'פסטה', 'קמח', 'סוכר', 'מלח', 'שמן', 'קפה', 'תה', 'קטניות', 'עדשים', 'חומוס', 'טחינה', 'רוטב', 'שימור', 'דגני', 'קורנפלקס', 'ריבה', 'דבש', 'תבלין', 'פתיתים', 'קוסקוס', 'שוקולד', 'חטיף', 'במבה', 'ביסלי', 'אגוז', 'שקדים', 'מים', 'מיץ', 'יין', 'בירה', 'סודה'] },
+  { name: 'ניקיון וטיפוח', icon: 't_spray', color: '#7C5CDB', words: ['סבון', 'נוזל', 'אקונומיקה', 'מרכך', 'אבקת', 'נייר', 'מגבונ', 'שקיות', 'ספוג', 'שמפו', 'משחת', 'דאודורנט', 'טיטול', 'חיתול', 'מטליות', 'כביסה', 'כלים', 'אלומיניום', 'ניילון'] },
+];
+const OTHER_CAT = { name: 'אחר', icon: 'list', color: '#5B635F' };
+const shopCat = (name) => SHOP_CATS.find((c) => c.words.some((w) => name.includes(w))) || OTHER_CAT;
+const shopItems = () => state.shopping || [];
+const shoppingTask = () => parents().filter((t) => t.status !== 'done' && (t.topic === 'רשימת קניות שוטפת' || /קניות/.test(t.title)))
+  .sort((a, b) => (b.repeat ? 1 : 0) - (a.repeat ? 1 : 0) || ((a.due_date || '9') > (b.due_date || '9') ? 1 : -1))[0];
+function shoppingCard() {
+  const open = shopItems().filter((i) => !i.done);
+  const preview = open.slice(0, 3).map((i) => esc(i.name)).join(' · ');
+  const st = shoppingTask();
+  return `<a href="#/shopping" style="display:flex;flex-direction:column;gap:8px;padding:16px;border-radius:16px;background:#FFFFFF;border:1px solid ${C.line};color:${C.ink};text-decoration:none">
+    <div style="display:flex;align-items:center;gap:10px"><span style="width:36px;height:36px;border-radius:10px;background:#2E8B3A1A;display:flex;align-items:center;justify-content:center;flex-shrink:0">${ic('t_cart', 18, '#2E8B3A', 2)}</span><span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">רשימת קניות</span><span style="font-size:12.5px;color:${C.muted}">${open.length ? `${open.length} פריטים חסרים` : 'הרשימה ריקה'}${st ? ` · ${esc(st.title)}${st.due_date ? ` ${fmtDate(st.due_date)}` : ''}` : ''}</span></span>${ic('back', 16, C.muted)}</div>
+    ${preview ? `<span style="font-size:13.5px;color:${C.ink};line-height:1.5">${preview}${open.length > 3 ? ' ועוד…' : ''}</span>` : ''}
+  </a>`;
+}
+function screenShopping() {
+  const items = shopItems();
+  const open = items.filter((i) => !i.done), bought = items.filter((i) => i.done);
+  const st = shoppingTask();
+  const groups = [...SHOP_CATS, OTHER_CAT].map((c) => ({ c, list: open.filter((i) => shopCat(i.name).name === c.name) })).filter((g) => g.list.length);
+  const past = [...new Set(items.map((i) => i.name).concat(state.shopHistory || []))].slice(0, 200);
+  const row = (i, k) => `<div style="display:flex;align-items:center;gap:12px;min-height:52px;${k ? `border-top:1px solid ${C.line};` : ''}">
+    <button class="check" data-action="shop-toggle" data-id="${i.id}" aria-label="${i.done ? 'החזרה לרשימה' : 'סימון שנקנה'}: ${esc(i.name)}">${box(i.done ? 'done' : 'todo')}</button>
+    <span style="flex:1;font-size:15px;${i.done ? `color:${C.muted};text-decoration:line-through` : ''}">${esc(i.name)}</span>
+    ${i.created_by && i.created_by !== me()?.id && !i.done ? `<span title="נוסף ע״י ${esc(nameOf(i.created_by))}" style="display:flex">${av(member(i.created_by), 20)}</span>` : ''}
+    <button data-action="shop-del" data-id="${i.id}" aria-label="מחיקת ${esc(i.name)}" style="width:36px;height:36px;border:0;background:none;display:flex;align-items:center;justify-content:center;cursor:pointer">${ic('x', 14, C.muted, 2.2)}</button></div>`;
+  return `<div class="screen">
+    <header style="padding:12px 20px 8px;display:flex;flex-direction:column;gap:10px">${backLink('#/home', 'בית')}
+      <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:10px"><div style="display:flex;flex-direction:column;gap:4px"><h1 style="margin:0;font-size:20px;font-weight:500">רשימת קניות</h1><p style="margin:0;font-size:14px;color:${C.muted}">${open.length ? `${open.length} פריטים חסרים` : 'אין כרגע מה לקנות'} · משותפת לשניכם</p></div>${syncPill()}</div></header>
+    <main style="padding:0 20px;display:flex;flex-direction:column;gap:16px">
+      <form data-form="shop-add" style="display:flex;align-items:center;gap:8px;padding:6px;padding-inline-start:14px;border-radius:14px;background:#FFFFFF;border:1px solid ${C.field}">
+        <input name="name" id="shop-input" list="shop-past" autocomplete="off" maxlength="60" placeholder="מה חסר? למשל: חלב" aria-label="פריט חדש" style="flex:1;min-width:0;height:40px;border:0;outline:none;background:transparent;font-size:15px;color:${C.ink}">
+        <datalist id="shop-past">${past.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+        <button aria-label="הוספה לרשימה" style="width:44px;height:44px;border-radius:12px;border:0;background:${C.ink};display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0">${ic('plus', 20, '#FFFFFF', 2.2)}</button></form>
+      ${st ? `<a href="#/task/${st.id}" style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:#FFFFFF;border:1px solid ${C.line};color:${C.ink};text-decoration:none">${ownerAv(st, 28)}<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:14.5px;font-weight:600">${esc(st.title)}</span><span style="font-size:12.5px;color:${C.muted}">מקושר למשימה · ${st.due_date ? fmtDate(st.due_date) : 'מתישהו'}${st.repeat ? ` · ${repeatLabel(st)}` : ''}</span></span>${ic('back', 16, C.muted)}</a>` : ''}
+      ${groups.length ? groups.map((g) => `<section style="display:flex;flex-direction:column;gap:8px"><h2 style="margin:0;padding:0 4px;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:${C.muted}">${ic(g.c.icon, 14, g.c.color, 2)}${g.c.name} <span style="font-weight:400">${g.list.length}</span></h2><div style="background:#FFFFFF;border:1px solid ${C.line};border-radius:14px;padding:0 6px 0 14px">${g.list.map(row).join('')}</div></section>`).join('')
+        : `<div style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:28px 0;text-align:center">${ic('t_cart', 34, '#A9B0AB', 1.6)}<span style="font-size:15px;font-weight:500">הרשימה ריקה</span><span style="font-size:13px;color:${C.muted}">כל מה שתוסיפו כאן יופיע מיד גם אצל השני</span></div>`}
+      ${bought.length ? `<section style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;justify-content:space-between;padding:0 4px"><h2 style="margin:0;font-size:13px;font-weight:500;color:${C.muted}">נקנו ${bought.length}</h2></div><div style="background:#FFFFFF;border:1px solid ${C.line};border-radius:14px;padding:0 6px 0 14px">${bought.map(row).join('')}</div></section>` : ''}
+      ${ui.error ? `<p class="err">${esc(ui.error)}</p>` : ''}
+      ${bought.length ? `<button data-action="shop-finish" data-task="${st?.id || ''}" style="height:54px;border-radius:14px;border:0;background:${C.ink};color:#FFFFFF;font-size:16px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;font-family:inherit">${ic('check', 20, '#FFFFFF', 2.6)}סיימנו לקנות</button><span style="margin-top:-8px;font-size:12.5px;color:${C.muted};text-align:center">${st ? `מנקה את מה שנקנה ומסמן את ״${esc(st.title)}״ כבוצעה` : 'מנקה את מה שנקנה מהרשימה'}</span>` : ''}
     </main>
   </div>${nav('home')}`;
 }
@@ -508,7 +577,7 @@ function screenWhenever() {
 // ---------------------------------------------------------------- topics
 function screenTopics() {
   const ps = parents();
-  const rows = TOPICS.map((tp, i) => {
+  const rows = allTopics().map((tp, i) => {
     const all = ps.filter((t) => t.topic === tp.name), open = all.filter((t) => t.status !== 'done').length;
     const sub = all.length && !open ? `<span style="display:inline-flex;align-items:center;gap:4px;font-size:13px;color:#2E8B3A;font-weight:500">${ic('check', 14, '#49B64E', 2.6)}הכל בוצע</span>` : `<span style="font-size:13px;color:${C.muted}">${open} משימות</span>`;
     return `<a href="#/topic/${encodeURIComponent(tp.name)}" style="display:flex;align-items:center;gap:12px;min-height:60px;padding:0 14px;${i ? `border-top:1px solid ${C.line};` : ''}color:${C.ink};text-decoration:none"><span style="width:36px;height:36px;border-radius:10px;background:${tp.color}1A;display:flex;align-items:center;justify-content:center;flex-shrink:0">${ic(tp.icon, 18, tp.color, 2.2)}</span><span style="flex:1;font-size:15px;font-weight:400">${esc(tp.name)}</span>${sub}${ic('back', 16, C.muted)}</a>`;
@@ -516,7 +585,9 @@ function screenTopics() {
   return `<div class="screen">
     <header style="padding:12px 20px 8px;display:flex;flex-direction:column;gap:10px">${backLink('#/tasks', 'משימות')}
       <div style="display:flex;flex-direction:column;gap:4px"><h1 style="margin:0;font-size:20px;font-weight:500">נושאים</h1><p style="margin:0;font-size:14px;color:${C.muted}">כל המשימות של הבית, לפי תחום</p></div></header>
-    <main style="padding:8px 20px 0"><div style="background:#FFFFFF;border:1px solid ${C.line};border-radius:16px;overflow:hidden">${rows}</div></main>
+    <main style="padding:8px 20px 0;display:flex;flex-direction:column;gap:12px"><div style="background:#FFFFFF;border:1px solid ${C.line};border-radius:16px;overflow:hidden">${rows}</div>
+      ${ui.newTopic === 'topics' ? topicCreator('topics') : `<button type="button" data-action="topic-new" data-ctx="topics" style="display:flex;align-items:center;gap:10px;height:52px;padding:0 14px;border-radius:16px;border:1px dashed ${C.field};background:none;color:${C.link};font-size:15px;cursor:pointer;text-align:start;font-family:inherit">${ic('plus', 18, C.link, 2)}הוספת נושא חדש</button>`}
+      ${ui.error && ui.newTopic ? `<p class="err">${esc(ui.error)}</p>` : ''}</main>
   </div>${nav('tasks')}`;
 }
 function doneList(done) {
@@ -609,6 +680,7 @@ function screenTask(id) {
         ${detailRow('flag', 'עדיפות', `<span style="display:inline-flex;align-items:center;gap:4px;color:${C.ink};font-weight:400">${ic(PRIO[t.priority].icon, 14, PRIO[t.priority].color, 2.2)}${PRIO[t.priority].label}</span>`, '', `#/edit/${t.id}`)}
         ${!parent ? detailRow('list', 'נושא', t.topic ? topicTag(t.topic).replace('font-size:', 'font-size:14px;') : `<span style="color:${C.muted};font-weight:400">בלי נושא</span>`, '', `#/edit/${t.id}`) : ''}
       </div>
+      ${!parent && shoppingTask()?.id === t.id ? (() => { const n = shopItems().filter((i) => !i.done).length; return `<a href="#/shopping" style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:#FFFFFF;border:1px solid ${C.line};color:${C.ink};text-decoration:none"><span style="width:32px;height:32px;border-radius:9px;background:#2E8B3A1A;display:flex;align-items:center;justify-content:center">${ic('t_cart', 16, '#2E8B3A', 2)}</span><span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:14.5px;font-weight:600">רשימת קניות</span><span style="font-size:12.5px;color:${C.muted}">${n ? `${n} פריטים חסרים` : 'הרשימה ריקה'}</span></span>${ic('back', 16, C.muted)}</a>`; })() : ''}
       ${t.status !== 'done' ? gcalBtn(t, 48) : ''}
       ${showSubs ? `<section aria-labelledby="s-h" style="display:flex;flex-direction:column;background:#FFFFFF;border-radius:16px;border:1px solid ${C.line};padding:14px 14px 4px">
         <div style="display:flex;align-items:center;gap:8px;padding-bottom:10px"><h2 id="s-h" style="margin:0;font-size:16px;font-weight:500">תתי משימות</h2>${subs.length ? `<span style="font-size:13px;color:${C.muted}">${subDone} מתוך ${subs.length} בוצעו</span>` : ''}</div>
@@ -655,7 +727,7 @@ function screenForm(id, params) {
       <form data-form="task" novalidate style="flex:1;display:flex;flex-direction:column;gap:24px;padding:8px 20px calc(20px + var(--safe-bottom))">
         <div style="display:flex;flex-direction:column;gap:10px"><label for="f-title">${label('מה צריך לעשות?')}</label><input id="f-title" data-bind="title" value="${esc(f.title)}" placeholder="למשל: להרכיב את העריסה" maxlength="200" style="${inputSt}"></div>
         <div style="display:flex;flex-direction:column;gap:10px"><label for="f-notes">${label('פרטים', true)}</label><textarea id="f-notes" data-bind="notes" rows="2" style="${inputSt};height:auto;padding:12px 14px;resize:none;line-height:1.45;font-family:inherit">${esc(f.notes)}</textarea></div>
-        ${isSub ? '' : `<div style="display:flex;flex-direction:column;gap:10px"><label for="f-topic">${label('נושא', true)}</label><label style="${inputSt};display:flex;align-items:center;justify-content:space-between;cursor:pointer;padding-inline-end:12px;position:relative"><span style="display:flex">${f.topic ? topicTag(f.topic).replace('font-size:', 'font-size:14px;') : `<span style="color:${C.muted}">בלי נושא</span>`}</span>${ic('down', 18, C.muted, 2)}<select id="f-topic" data-bind="topic" style="position:absolute;inset:0;opacity:0;width:100%;cursor:pointer"><option value="">בלי נושא</option>${TOPICS.map((t) => `<option ${f.topic === t.name ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label></div>`}
+        ${isSub ? '' : `<div style="display:flex;flex-direction:column;gap:10px"><label for="f-topic">${label('נושא', true)}</label><label style="${inputSt};display:flex;align-items:center;justify-content:space-between;cursor:pointer;padding-inline-end:12px;position:relative"><span style="display:flex">${f.topic ? topicTag(f.topic).replace('font-size:', 'font-size:14px;') : `<span style="color:${C.muted}">בלי נושא</span>`}</span>${ic('down', 18, C.muted, 2)}<select id="f-topic" data-bind="topic" style="position:absolute;inset:0;opacity:0;width:100%;cursor:pointer"><option value="">בלי נושא</option>${allTopics().map((t) => `<option ${f.topic === t.name ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}<option value="__new">+ נושא חדש…</option></select></label>${ui.newTopic === 'form' ? topicCreator('form') : ''}</div>`}
         <div role="radiogroup" aria-labelledby="own-l" style="display:flex;flex-direction:column;gap:8px"><span id="own-l" style="font-size:14px;font-weight:700;margin-bottom:2px">מי אחראי/ת?</span><div style="display:flex;flex-direction:column;gap:2px;padding:4px;border:1px solid ${C.line};border-radius:12px">${ownerRows}</div></div>
         <div style="display:flex;flex-direction:column;gap:12px;padding-top:4px;border-top:1px solid ${C.line}">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:16px"><span style="display:flex;flex-direction:column;gap:2px"><span style="display:flex;align-items:center;gap:6px;font-size:14px;font-weight:700">${ic('calendar', 16, C.ink)}תאריך יעד</span><span style="font-size:13px;color:${C.muted}">עד מתי המשימה צריכה להסתיים</span></span>${switchBtn(f.hasDate, 'הגדרת תאריך יעד', `data-action="set" data-key="hasDate" data-val="${!f.hasDate}"`)}</div>
@@ -745,23 +817,23 @@ function screenRewards() {
   const leader = ranked[0], second = ranked[1];
   const tie = second && (per[leader.id] || 0) === (per[second.id] || 0);
   const lead = second ? (per[leader.id] || 0) - (per[second.id] || 0) : 0;
-  const unlocked = total >= 100;
-  const iPick = unlocked && (tie || leader?.id === me()?.id);
-  if (unlocked && iPick) return screenRewardPick(per);
-  const lastR = state.redemptions[0];
+  const pend = pendingRound();
+  if (pend && iPickRound(pend)) return screenRewardPick(pend);
+  const unlocked = false;
+  const history = [...state.rounds].sort((a, b) => b.number - a.number);
   const ideaChip = (i) => `<span style="display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 6px 0 12px;border-radius:10px;background:#FFFFFF;border:1px solid ${C.line};font-size:14px">${i.url ? `<a href="${esc(i.url)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;color:${C.ink};text-decoration:none">${esc(i.label)}${ic('link', 14, C.muted, 2)}</a>` : esc(i.label)}<button aria-label="מחיקת ${esc(i.label)}" data-action="del-idea" data-id="${i.id}" style="width:26px;height:26px;border:0;background:none;display:flex;align-items:center;justify-content:center;cursor:pointer">${ic('x', 13, C.muted, 2.4)}</button></span>`;
   const person = (m) => `<div style="flex:1;display:flex;align-items:center;gap:10px;padding:12px;border-radius:14px;background:#FFFFFF;border:1px solid ${C.line}">${av(m, 32)}<span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:13px;color:${C.muted}">${esc(m.display_name)} צבר/ה</span><span style="display:inline-flex;align-items:center;gap:4px;font-size:17px;font-weight:600">${per[m.id] || 0}${coin(16)}</span></span></div>`;
   return `<div class="screen">
     <header style="padding:12px 8px 0;display:flex"><a href="#/home" style="display:inline-flex;align-items:center;gap:2px;height:44px;padding:0 8px;color:${C.ink};text-decoration:none;font-size:15px;font-weight:600">${ic('right', 20, C.ink)}בית</a></header>
     <main style="display:flex;flex-direction:column;gap:18px;padding:0 20px">
       <div style="display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center">${jar(total, 210)}<h1 style="margin:0;font-size:24px;font-weight:500">קופת הפינוקים</h1>
-        <p style="margin:0;font-size:14.5px;color:${C.muted}">${unlocked ? 'הקופה מלאה! 🎉' : `עוד <b style="color:${C.ink};font-weight:600">${100 - total} מטבעות</b> ומישהו מכם זוכה בפינוק`}</p></div>
-      ${unlocked ? `<section style="display:flex;align-items:center;gap:12px;padding:14px;border-radius:14px;background:${colorsOf(leader)[1]}">${av(leader, 36)}<span style="flex:1"><b style="font-weight:600">הגעתם ל-100!</b><br><span style="font-size:13px">${esc(leader.display_name)} צבר/ה הכי הרבה, ולכן בוחר/ת פינוק אישי.</span></span></section>` : ''}
+        <p style="margin:0;font-size:14.5px;color:${C.muted}">עוד <b style="color:${C.ink};font-weight:600">${Math.max(0, 100 - total)} מטבעות</b> ומישהו מכם זוכה בפינוק</p></div>
+      ${pend ? (() => { const w = member(pend.winner_id); return `<section style="display:flex;align-items:center;gap:12px;padding:14px;border-radius:14px;background:${w ? colorsOf(w)[1] : C.grey}">${w ? av(w, 36) : coin(32)}<span style="flex:1"><b style="font-weight:600">סבב ${pend.number} הסתיים!</b><br><span style="font-size:13px">${w ? `${esc(w.display_name)} צבר/ה הכי הרבה (${pend.totals?.[w.id] || 0}) ובוחר/ת פינוק אישי.` : 'יש שוויון, אז כל אחד מכם יכול לבחור פינוק.'} הספירה התחילה מחדש.</span></span></section>`; })() : ''}
       <div style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:baseline;justify-content:space-between"><span style="display:inline-flex;align-items:center;gap:6px;font-size:22px;font-weight:600">${total}${coin(20)}</span><span style="font-size:13px;color:${C.muted}">מתוך 100</span></div>
         <div role="progressbar" aria-valuenow="${total}" aria-valuemin="0" aria-valuemax="100" aria-label="התקדמות הקופה" style="height:12px;border-radius:6px;background:#EBEBF0;overflow:hidden;display:flex">${state.members.map((m) => `<span style="width:${Math.min(100, per[m.id] || 0)}%;background:${colorsOf(m)[0]}"></span>`).join('')}</div>
         <div style="display:flex;gap:14px;font-size:12.5px;color:${C.muted}">${state.members.map((m) => `<span style="display:inline-flex;align-items:center;gap:6px"><span style="width:8px;height:8px;border-radius:50%;background:${colorsOf(m)[0]}"></span>${esc(m.display_name)} ${per[m.id] || 0}</span>`).join('')}</div></div>
       <div style="display:flex;gap:10px">${state.members.map(person).join('')}</div>
-      ${p && !unlocked ? `<section style="display:flex;flex-direction:column;gap:10px">${sectionHead('מי מקבל את הפינוק?')}<div style="display:flex;align-items:center;gap:12px;padding:14px;border-radius:14px;background:${colorsOf(leader)[1]}">${av(leader, 36)}<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600;color:${colorsOf(leader)[2]}">${tie ? 'כרגע יש שוויון' : `${esc(leader.display_name)} מוביל/ה ב-${lead} מטבעות`}</span><span style="font-size:12.5px;line-height:1.45">מי שצבר יותר מטבעות כשהקופה מגיעה ל-100 בוחר פינוק אישי לעצמו</span></span></div></section>` : ''}
+      ${p ? `<section style="display:flex;flex-direction:column;gap:10px">${sectionHead('מי מקבל את הפינוק?')}<div style="display:flex;align-items:center;gap:12px;padding:14px;border-radius:14px;background:${colorsOf(leader)[1]}">${av(leader, 36)}<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600;color:${colorsOf(leader)[2]}">${tie ? 'כרגע יש שוויון' : `${esc(leader.display_name)} מוביל/ה ב-${lead} מטבעות`}</span><span style="font-size:12.5px;line-height:1.45">מי שצבר יותר מטבעות כשהקופה מגיעה ל-100 בוחר פינוק אישי לעצמו</span></span></div></section>` : ''}
       <section style="display:flex;flex-direction:column;gap:10px">${sectionHead('רעיונות לפינוק אישי')}<div style="display:flex;flex-wrap:wrap;gap:8px">${state.ideas.map(ideaChip).join('')}
         ${ui.ideaOpen ? '' : `<button type="button" data-action="idea-open" style="display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 12px;border-radius:10px;background:none;border:1px dashed ${C.field};color:${C.link};font-size:14px;cursor:pointer;font-family:inherit">${ic('plus', 16, C.link, 2)}הוספת רעיון</button>`}</div>
         ${ui.ideaOpen ? `<form data-form="idea" style="display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;background:#FFFFFF;border:1px solid ${C.line}"><span style="font-size:14px;font-weight:600">רעיון חדש</span>
@@ -771,27 +843,63 @@ function screenRewards() {
       <section style="display:flex;flex-direction:column;gap:8px">${sectionHead('איך מרוויחים')}<div style="display:flex;gap:8px">${[1, 2, 3].map((n) => `<div style="flex:1;padding:12px;border-radius:14px;background:#FFFFFF;border:1px solid ${C.line};display:flex;flex-direction:column;gap:6px;font-size:13px"><span style="display:inline-flex;align-items:center;gap:4px">${ic(PRIO[n].icon, 14, PRIO[n].color, 2.2)}${PRIO[n].label}</span><span style="display:inline-flex;align-items:center;gap:4px;font-size:16px;font-weight:600">${PRIO[n].pts}${coin(15)}</span></div>`).join('')}</div>
         <span style="padding:0 4px;font-size:12.5px;color:${C.muted};line-height:1.5">רק משימה שלמה מזכה במטבעות, לא תת משימה. משימה משותפת נותנת מטבעות לשניכם.</span></section>
       ${events.length ? `<section style="display:flex;flex-direction:column;background:#FFFFFF;border:1px solid ${C.line};border-radius:14px;padding:4px 14px 0"><h2 style="margin:0;padding:10px 0;font-size:13px;font-weight:500;color:${C.muted}">הרווחתם לאחרונה</h2>${events.slice(0, 12).map((c) => `<div style="display:flex;align-items:center;gap:12px;min-height:56px;border-top:1px solid ${C.line}">${av(member(c.user_id), 26)}<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:14.5px">${esc(c.title)}</span><span style="font-size:12.5px;color:${C.muted}">${fmtAgo(c.created_at)}</span></span><span style="display:inline-flex;align-items:center;gap:4px;font-size:14px;font-weight:600;color:#B7791F">+${c.amount}${coin(16)}</span></div>`).join('')}</section>` : ''}
-      ${lastR ? `<p style="margin:0;text-align:center;font-size:13px;color:${C.muted}">הפינוק האחרון: <b>${esc(lastR.surprise)}</b></p>` : ''}
+      ${history.length ? `<section style="display:flex;flex-direction:column;gap:8px">${sectionHead('היסטוריית הקופה')}<div style="display:flex;flex-direction:column;background:#FFFFFF;border:1px solid ${C.line};border-radius:14px;padding:0 14px">${history.map((r, i) => { const w = member(r.winner_id); return `<div style="display:flex;align-items:center;gap:12px;min-height:64px;padding:10px 0;${i ? `border-top:1px solid ${C.line};` : ''}">${w ? av(w, 32) : `<span style="width:32px;height:32px;display:flex;align-items:center;justify-content:center">${coin(26)}</span>`}<span style="flex:1;display:flex;flex-direction:column;gap:3px"><span style="font-size:14.5px;font-weight:600">סבב ${r.number} · ${w ? `${esc(w.display_name)} ניצח/ה` : 'שוויון'}</span><span style="font-size:12.5px;color:${C.muted}">${fmtDate(String(r.ended_at).slice(0, 10))} · ${state.members.map((m) => `${esc(m.display_name)} ${r.totals?.[m.id] || 0}`).join(' · ')}</span></span><span style="font-size:13px;text-align:end;max-width:40%;${r.surprise ? `color:${C.ink}` : `color:${C.muted}`}">${r.surprise ? `🎁 ${esc(r.surprise)}` : 'עוד לא נבחר פינוק'}</span></div>`; }).join('')}</div></section>` : ''}
     </main></div>${nav('home')}`;
 }
-function screenRewardPick(per) {
+function screenRewardPick(r) {
+  const per = r.totals || {};
   const pick = (i) => { const on = ui.pick === i.label; return `<button type="button" role="radio" aria-checked="${on}" data-action="pick" data-val="${esc(i.label)}" style="display:flex;align-items:center;gap:12px;min-height:56px;padding:0 14px;border-radius:14px;background:#FFFFFF;border:${on ? `2px solid ${C.ink}` : `1px solid ${C.line}`};color:${C.ink};font-size:15px;font-weight:${on ? 600 : 400};cursor:pointer;text-align:start"><span style="flex:1">${esc(i.label)}</span>${on ? `<span style="width:22px;height:22px;border-radius:50%;background:${C.ink};display:flex;align-items:center;justify-content:center;flex-shrink:0">${ic('check', 13, '#FFFFFF', 3)}</span>` : `<span style="width:22px;height:22px;border-radius:50%;border:1.5px solid #A9B0AB;box-sizing:border-box;flex-shrink:0"></span>`}</button>`; };
   const m = me();
   return `<div class="screen no-nav">
     <header style="padding:12px 8px 0;display:flex"><a href="#/home" aria-label="סגירה" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center">${ic('x', 22, C.ink, 2)}</a></header>
     <main style="flex:1;display:flex;flex-direction:column;gap:14px;padding:0 20px 20px">
-      <div style="display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center">${jar(100, 168)}<h1 style="margin:4px 0 0;font-size:26px;font-weight:500">הגעתם ל-100 מטבעות!</h1>
-        <div style="display:inline-flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border-radius:999px;background:${colorsOf(m)[1]}">${av(m, 26)}<span style="font-size:14px;color:${colorsOf(m)[2]};font-weight:600">${esc(m.display_name)} צבר/ה הכי הרבה (${per[m.id] || 0}) - בחר/י פינוק לעצמך!</span></div></div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center">${jar(100, 168)}<h1 style="margin:4px 0 0;font-size:26px;font-weight:500">הגעתם ל-100 מטבעות!</h1><span style="font-size:13.5px;color:${C.muted}">סבב ${r.number} הסתיים</span>
+        <div style="display:inline-flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border-radius:999px;background:${colorsOf(m)[1]}">${av(m, 26)}<span style="font-size:14px;color:${colorsOf(m)[2]};font-weight:600">${r.winner_id ? `${esc(m.display_name)} צבר/ה הכי הרבה (${per[m.id] || 0})` : `שוויון (${per[m.id] || 0})`} - בחר/י פינוק לעצמך!</span></div></div>
       <div role="radiogroup" aria-label="בחירת פינוק" style="display:flex;flex-direction:column;gap:8px">${state.ideas.map(pick).join('')}
         <div style="display:flex;align-items:center;gap:10px;min-height:56px;padding:0 14px;border-radius:14px;background:#FFFFFF;border:1px dashed ${C.field}">${ic('plus', 18, C.muted, 2)}<input id="pick-other" placeholder="משהו אחר..." aria-label="פינוק אחר" style="flex:1;min-width:0;border:0;outline:none;background:transparent;font-size:15px;color:${C.ink}"></div></div>
       ${ui.error ? `<p class="err">${esc(ui.error)}</p>` : ''}
     </main>
     <div style="padding:12px 20px calc(30px + var(--safe-bottom));display:flex;flex-direction:column;gap:10px">
-      <button data-action="redeem" style="height:54px;border-radius:14px;border:0;background:${C.ink};color:#FFFFFF;font-size:16px;font-weight:600;cursor:pointer" ${ui.busy ? 'disabled' : ''}>זה הפינוק שלי!</button>
-      <span style="font-size:12.5px;color:${C.muted};text-align:center">${partner() ? `${esc(partner().display_name)} יקבל/תקבל הודעה ויעזור/תעזור להגשים את הפינוק. ` : ''}הקופה תתאפס לסבב הבא</span></div></div>`;
+      <button data-action="redeem" data-round="${r.id}" style="height:54px;border-radius:14px;border:0;background:${C.ink};color:#FFFFFF;font-size:16px;font-weight:600;cursor:pointer" ${ui.busy ? 'disabled' : ''}>זה הפינוק שלי!</button>
+      <span style="font-size:12.5px;color:${C.muted};text-align:center">${partner() ? `${esc(partner().display_name)} יקבל/תקבל הודעה ויעזור/תעזור להגשים את הפינוק. ` : ''}הספירה לסבב הבא כבר התחילה, והסבב הזה יישמר בהיסטוריה</span></div></div>`;
 }
 
 // ---------------------------------------------------------------- settings / profile / invite
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
+const standalone = () => window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+async function currentPushSub() {
+  if (!pushSupported()) return null;
+  const reg = await navigator.serviceWorker.getRegistration();
+  return reg ? reg.pushManager.getSubscription() : null;
+}
+function b64ToBytes(b64) {
+  const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+function pushRow() {
+  if (ui.pushOn === undefined) { ui.pushOn = null; currentPushSub().then((s) => { ui.pushOn = !!s; render(); }).catch(() => { ui.pushOn = false; render(); }); }
+  const on = !!ui.pushOn;
+  return `<div style="display:flex;align-items:center;gap:10px;min-height:60px">${ic('alert', 16, C.muted)}<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:14.5px">פוש על משימות באיחור</span><span style="font-size:12.5px;color:${C.muted}">כל יום ב-10:00, רק על המשימות שלך והמשותפות</span></span>${switchBtn(on, 'פוש על משימות באיחור', `data-action="push-toggle"`)}</div>
+    ${on ? `<button data-action="push-test" style="display:flex;align-items:center;gap:10px;min-height:44px;border:0;border-top:1px solid ${C.line};background:none;padding:0;color:${C.link};font-size:14px;cursor:pointer;text-align:start;width:100%;font-family:inherit">${ic('bell', 16, C.link)}שליחת התראת בדיקה</button>` : ''}
+    ${isIOS() && !standalone() ? `<p style="margin:0 0 12px;font-size:12.5px;color:${C.muted};line-height:1.45">באייפון התראות עובדות רק כשפותחים את האפליקציה מהאייקון במסך הבית.</p>` : ''}`;
+}
+async function enablePush() {
+  if (!pushSupported()) throw new Error(isIOS() ? 'באייפון צריך לפתוח את האפליקציה מהאייקון במסך הבית, ואז להפעיל' : 'הדפדפן הזה לא תומך בהתראות');
+  if (isIOS() && !standalone()) throw new Error('באייפון צריך לפתוח את האפליקציה מהאייקון במסך הבית, ואז להפעיל');
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') throw new Error('ההתראות חסומות. אפשר לאשר אותן בהגדרות הטלפון, תחת האפליקציה או הדפדפן');
+  const key = await api.pushKey();
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) });
+  await api.savePushSub(sub.toJSON());
+}
+async function disablePush() {
+  const sub = await currentPushSub();
+  if (sub) { await api.deletePushSub(sub.endpoint).catch(() => {}); await sub.unsubscribe(); }
+}
 function prefOn(k) { try { return localStorage.getItem(`bayit-pref-${k}`) !== '0'; } catch { return true; } }
 function screenSettings() {
   const card = (inner) => `<div style="background:#FFFFFF;border:1px solid ${C.line};border-radius:14px;padding:0 14px;display:flex;flex-direction:column">${inner}</div>`;
@@ -804,8 +912,9 @@ function screenSettings() {
     <header style="padding:20px 20px 12px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px"><div style="display:flex;flex-direction:column;gap:2px"><h1 style="margin:0;font-size:20px;font-weight:500">הגדרות</h1><span style="font-size:13px;color:${C.muted}">${householdLine()}</span></div>${syncPill()}</header>
     <main style="padding:0 20px;display:flex;flex-direction:column;gap:20px">
       ${sec('חברי הבית', state.members.map(memberRow).join('') + `<a href="#/invite" style="display:flex;align-items:center;gap:10px;min-height:52px;border-top:1px solid ${C.line};color:${C.link};text-decoration:none;font-size:14.5px"><span style="width:36px;height:36px;border-radius:50%;border:1.5px dashed ${C.link};box-sizing:border-box;display:flex;align-items:center;justify-content:center">${ic('plus', 16, C.link, 2.5)}</span>הזמנת בן/בת משפחה</a>`)}
-      ${sec('עדכונים מהבית', toggleRow('comment', 'chat', 'תגובה חדשה על משימה', 0) + toggleRow('shareddone', 'checks', 'משימה משותפת הושלמה', 1) + toggleRow('assigned', 'redo', 'משימה שויכה אליי', 2) + toggleRow('overdue', 'alert', 'משימות באיחור', 3))}
-      ${sec('נושאים', TOPICS.map((tp, i) => `<a href="#/topic/${encodeURIComponent(tp.name)}" style="display:flex;align-items:center;gap:12px;min-height:52px;${sep(i)}color:${C.ink};text-decoration:none"><span style="width:30px;height:30px;border-radius:9px;background:${tp.color}1A;display:flex;align-items:center;justify-content:center">${ic(tp.icon, 16, tp.color, 1.6)}</span><span style="flex:1;font-size:14.5px">${esc(tp.name)}</span>${ic('back', 16, C.muted)}</a>`).join(''))}
+      ${sec('עדכונים מהבית', toggleRow('comment', 'chat', 'תגובה חדשה על משימה', 0) + toggleRow('shareddone', 'checks', 'משימה משותפת הושלמה', 1) + toggleRow('assigned', 'redo', 'משימה שויכה אליי', 2))}
+      ${sec('התראות לטלפון', pushRow())}
+      ${sec('נושאים', allTopics().map((tp, i) => `<a href="#/topic/${encodeURIComponent(tp.name)}" style="display:flex;align-items:center;gap:12px;min-height:52px;${sep(i)}color:${C.ink};text-decoration:none"><span style="width:30px;height:30px;border-radius:9px;background:${tp.color}1A;display:flex;align-items:center;justify-content:center">${ic(tp.icon, 16, tp.color, 1.6)}</span><span style="flex:1;font-size:14.5px">${esc(tp.name)}</span>${ic('back', 16, C.muted)}</a>`).join(''))}
       ${sec('יומן גוגל', `<div style="display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 0">${ic('calendar', 16, C.muted)}<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:14.5px">הוספה ליומן בלחיצה</span><span style="font-size:12.5px;color:${C.muted};line-height:1.45">בכל משימה עם תאריך יעד יש כפתור ״הוספה ליומן גוגל״. שינוי תאריך במשימה לא מתעדכן ביומן לבד.</span></span></div>`)}
       ${sec('ברירות מחדל', `<div style="display:flex;align-items:center;gap:10px;min-height:48px;opacity:.6">${ic('bell', 16, C.muted)}<span style="flex:1;font-size:14.5px">תזכורת ברירת מחדל</span>${soon}</div>`)}
       ${sec('חשבון', linkRow('#/profile', 'users', 'הפרופיל שלי', '', 0) + `<button data-action="signout" style="display:flex;align-items:center;gap:10px;min-height:48px;border:0;border-top:1px solid ${C.line};background:none;padding:0;color:${C.red};font-size:14.5px;cursor:pointer;text-align:start;width:100%">${ic('back', 16, C.red)}יציאה מהחשבון</button>`)}
@@ -862,6 +971,7 @@ function render() {
     html = a === 'tasks' ? screenTasks()
       : a === 'whenever' ? screenWhenever()
       : a === 'topics' ? screenTopics()
+      : a === 'shopping' ? screenShopping()
       : a === 'topic' ? screenTopic(decodeURIComponent(b || ''))
       : a === 'task' ? screenTask(b)
       : a === 'new' ? screenForm(null, params)
@@ -922,6 +1032,13 @@ document.addEventListener('click', async (e) => {
   if (a === 'w-owner') { ui.wOwner = el.dataset.val; return render(); }
   if (a === 'show-add-sub') { ui.addSub = id; render(); document.getElementById('sub-input')?.focus(); return; }
   if (a === 'mark-read') { try { localStorage.setItem(SEEN_KEY(), new Date().toISOString()); } catch {} return render(); }
+  if (a === 'push-toggle') {
+    const was = !!ui.pushOn;
+    await run(() => (was ? disablePush() : enablePush()));
+    if (!ui.error) { ui.pushOn = !was; toast(was ? 'ההתראות כובו' : 'ההתראות הופעלו · תזכורת כל יום ב-10:00'); render(); }
+    return;
+  }
+  if (a === 'push-test') { let n = 0; await run(async () => { n = await api.testPush(); }); if (!ui.error) toast(n ? 'נשלחה התראת בדיקה' : 'לא נמצא מכשיר מחובר. נסו לכבות ולהפעיל שוב'); return; }
   if (a === 'pref') { const k = el.dataset.key; try { localStorage.setItem(`bayit-pref-${k}`, prefOn(k) ? '0' : '1'); } catch {} return render(); }
   if (a === 'auth-mode') { ui.authMode = el.dataset.mode; ui.error = ''; return render(); }
   if (a === 'signout') return run(() => api.signOut());
@@ -952,6 +1069,27 @@ document.addEventListener('click', async (e) => {
   }
   if (a === 'del-idea') return run(() => api.deleteIdea(id));
   if (a === 'color') return run(() => api.updateProfile({ color: el.dataset.val }));
+  if (a === 'shop-toggle') { const i = shopItems().find((x) => x.id === el.dataset.id); if (i) await run(() => api.updateShop(i.id, { done: !i.done })); return; }
+  if (a === 'shop-del') { await run(() => api.deleteShop(el.dataset.id)); return; }
+  if (a === 'shop-clear') { await run(() => api.clearShop()); if (!ui.error) toast('הרשימה נוקתה'); return; }
+  if (a === 'shop-finish') {
+    const t = state.tasks.find((x) => x.id === el.dataset.task);
+    await run(async () => { await api.clearShop(); if (t && t.status !== 'done') await api.updateTask(t.id, { status: 'done' }); });
+    if (!ui.error) { const pts = t ? ({ 1: 5, 2: 10, 3: 15 }[t.priority] || 10) : 0; toast(t ? `כל הכבוד! ״${esc(t.title)}״ בוצעה · +${pts} מטבעות` : 'הרשימה נוקתה'); location.hash = '#/home'; }
+    return;
+  }
+  if (a === 'topic-new') { ui.newTopic = el.dataset.ctx; ui.newTopicName = ''; ui.error = ''; render(); document.getElementById('new-topic-name')?.focus(); return; }
+  if (a === 'topic-cancel') { ui.newTopic = null; ui.error = ''; return render(); }
+  if (a === 'topic-color') { ui.newTopicName = document.getElementById('new-topic-name')?.value || ''; ui.newTopicColor = el.dataset.val; return render(); }
+  if (a === 'topic-add') {
+    const name = (document.getElementById('new-topic-name')?.value || '').trim().replace(/\s+/g, ' ');
+    if (!name) { ui.error = 'צריך לכתוב שם לנושא'; return render(); }
+    if (topicOf(name)) { ui.error = 'כבר יש נושא בשם הזה'; ui.newTopicName = name; return render(); }
+    await run(() => api.addTopic(name, ui.newTopicColor || TOPIC_COLORS[0]));
+    if (ui.error) return;
+    if (el.dataset.ctx === 'form' && ui.form) ui.form.topic = name;
+    ui.newTopic = null; ui.newTopicName = ''; toast(`הנושא ״${esc(name)}״ נוסף`); return render();
+  }
   if (a === 'idea-open') { ui.ideaOpen = true; ui.error = ''; render(); document.getElementById('idea-label')?.focus(); return; }
   if (a === 'idea-close') { ui.ideaOpen = false; ui.error = ''; return render(); }
   if (a === 'pick') { ui.pick = el.dataset.val; const o = document.getElementById('pick-other'); if (o) o.value = ''; return render(); }
@@ -959,7 +1097,7 @@ document.addEventListener('click', async (e) => {
     const other = document.getElementById('pick-other')?.value.trim();
     const choice = other || ui.pick;
     if (!choice) { ui.error = 'בוחרים רעיון או כותבים משהו אחר'; return render(); }
-    await run(() => api.redeem(choice));
+    await run(() => api.redeem(choice, el.dataset.round));
     if (!ui.error) { ui.pick = null; toast(`🎉 הפינוק: ${esc(choice)}`); location.hash = '#/rewards'; }
     return;
   }
@@ -971,8 +1109,9 @@ document.addEventListener('click', async (e) => {
 });
 
 document.addEventListener('input', (e) => {
+  if (e.target.id === 'new-topic-name') { ui.newTopicName = e.target.value; return; }
   const b = e.target.dataset?.bind;
-  if (b && ui.form) ui.form[b] = e.target.value;
+  if (b && ui.form && e.target.value !== '__new') ui.form[b] = e.target.value;
 });
 async function resizeImage(file, max = 320) {
   const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
@@ -988,6 +1127,7 @@ document.addEventListener('change', (e) => {
     return;
   }
   const b = e.target.dataset?.bind;
+  if (b === 'topic' && e.target.value === '__new') { if (ui.form?.topic === '__new') ui.form.topic = ''; e.target.value = ui.form?.topic || ''; ui.newTopic = 'form'; ui.newTopicName = ''; render(); document.getElementById('new-topic-name')?.focus(); return; }
   if (b && ui.form) { ui.form[b] = e.target.value; if (b === 'due_date' || b === 'topic') render(); }
 });
 
@@ -1011,6 +1151,13 @@ document.addEventListener('submit', async (e) => {
     ui.addSub = form.dataset.id;
     await run(() => api.addTask({ title, parent_id: form.dataset.id, assignee: null, priority: 2 }));
     document.getElementById('sub-input')?.focus();
+    return;
+  }
+  if (kind === 'shop-add') {
+    const name = (fd.name || '').trim().replace(/\s+/g, ' '); if (!name) return;
+    if (shopItems().some((i) => !i.done && i.name === name)) { toast(`״${esc(name)}״ כבר ברשימה`); form.reset(); return; }
+    await run(() => api.addShop(name));
+    document.getElementById('shop-input')?.focus();
     return;
   }
   if (kind === 'idea') {
