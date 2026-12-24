@@ -111,15 +111,15 @@ const remote = {
   deleteIdea: (id) => after(sb.from('reward_ideas').delete().eq('id', id)),
   addTopic: (name, color) => after(sb.from('topics').insert({ name, color }).select().single()),
   pushKey: async () => {
-    const r = await fetch(`${cfg.SUPABASE_URL}/functions/v1/overdue-push`, { headers: { apikey: cfg.SUPABASE_ANON_KEY } });
-    if (!r.ok) throw new Error('שירות ההתראות עוד לא הותקן בשרת');
+    const r = await fetch(`${cfg.SUPABASE_URL}/functions/v1/overdue-push`);
+    if (!r.ok) throw new Error('שירות ההתראות לא ענה (' + r.status + ')');
     return (await r.json()).publicKey;
   },
   savePushSub: async (j) => check(await sb.from('push_subscriptions').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, user_id: state.me.id }, { onConflict: 'endpoint' })),
   deletePushSub: async (endpoint) => check(await sb.from('push_subscriptions').delete().eq('endpoint', endpoint)),
   testPush: async () => {
     const { data } = await sb.auth.getSession();
-    const r = await fetch(`${cfg.SUPABASE_URL}/functions/v1/overdue-push`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: cfg.SUPABASE_ANON_KEY, Authorization: `Bearer ${data.session?.access_token}` }, body: JSON.stringify({ action: 'test' }) });
+    const r = await fetch(`${cfg.SUPABASE_URL}/functions/v1/overdue-push`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token}` }, body: JSON.stringify({ action: 'test' }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'שליחת הבדיקה נכשלה');
     return j.sent || 0;

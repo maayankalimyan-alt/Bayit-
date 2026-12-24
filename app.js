@@ -8,14 +8,14 @@ const ic = (name, size = 16, color = 'currentColor', sw = 2) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0">${ICONS[name] || ''}</svg>`;
 const allTopics = () => [...TOPICS, ...(state.topics || []).filter((c) => !TOPICS.some((t) => t.name === c.name)).map((c) => ({ name: c.name, icon: 'tag', color: c.color || '#5B635F', custom: true }))];
 const topicOf = (name) => allTopics().find((t) => t.name === name);
-const TOPIC_COLORS = ['#7C5CDB', '#0FA9FF', '#0D8A7D', '#E8833A', '#E36A9B', '#B7791F'];
+const TOPIC_COLORS = ['#8F72DA', '#3B7DD8', '#0E9F8E', '#E8833A', '#E36A9B', '#C9971A'];
 function topicCreator(ctx) {
   const col = ui.newTopicColor || TOPIC_COLORS[0];
   return `<div style="display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:14px;background:#FFFFFF;border:1px solid ${C.line}">
     <span style="font-size:14px;font-weight:600">נושא חדש</span>
     <input id="new-topic-name" maxlength="40" aria-label="שם הנושא" placeholder="למשל: חופשה משפחתית" value="${esc(ui.newTopicName || '')}" style="height:44px;padding:0 12px;border-radius:10px;border:1px solid ${C.field};background:#FFFFFF;font-size:15px;color:${C.ink};font-family:inherit;outline:none;width:100%;box-sizing:border-box">
     <div role="radiogroup" aria-label="צבע הנושא" style="display:flex;gap:10px">${TOPIC_COLORS.map((c) => `<button type="button" role="radio" aria-checked="${c === col}" aria-label="צבע" data-action="topic-color" data-val="${c}" style="width:32px;height:32px;border-radius:50%;border:${c === col ? `2px solid ${C.ink}` : '2px solid transparent'};background:#FFFFFF;padding:2px;cursor:pointer"><span style="display:block;width:100%;height:100%;border-radius:50%;background:${c}"></span></button>`).join('')}</div>
-    <div style="display:flex;gap:8px"><button type="button" data-action="topic-add" data-ctx="${ctx}" style="flex:1;height:44px;border-radius:12px;border:0;background:${C.ink};color:#FFFFFF;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit">הוספה</button><button type="button" data-action="topic-cancel" style="height:44px;padding:0 16px;border-radius:12px;border:1px solid ${C.line};background:#FFFFFF;color:${C.ink};font-size:15px;cursor:pointer;font-family:inherit">ביטול</button></div>
+    <div style="display:flex;gap:8px"><button type="button" data-action="topic-add" data-ctx="${ctx}" style="flex:1;height:44px;border-radius:12px;border:0;background:${C.ink};color:#FFFFFF;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit">הוספה</button><button type="button" data-action="topic-cancel" style="flex:1;height:44px;padding:0 16px;border-radius:12px;border:1px solid ${C.line};background:#FFFFFF;color:${C.ink};font-size:15px;cursor:pointer;font-family:inherit">ביטול</button></div>
   </div>`;
 }
 const PRIO = { 3: { label: 'גבוהה', icon: 'p_high', color: '#D64545', pts: 15 }, 2: { label: 'בינונית', icon: 'p_med', color: '#F4A261', pts: 10 }, 1: { label: 'נמוכה', icon: 'p_low', color: '#3B7DD8', pts: 5 } };
@@ -444,9 +444,8 @@ function screenShopping() {
   const groups = [...SHOP_CATS, OTHER_CAT].map((c) => ({ c, list: open.filter((i) => shopCat(i.name).name === c.name) })).filter((g) => g.list.length);
   const past = [...new Set(items.map((i) => i.name).concat(state.shopHistory || []))].slice(0, 200);
   const row = (i, k) => `<div style="display:flex;align-items:center;gap:12px;min-height:52px;${k ? `border-top:1px solid ${C.line};` : ''}">
-    <button class="check" data-action="shop-toggle" data-id="${i.id}" aria-label="${i.done ? 'החזרה לרשימה' : 'סימון שנקנה'}: ${esc(i.name)}">${box(i.done ? 'done' : 'todo')}</button>
+    <button data-action="shop-toggle" data-id="${i.id}" aria-label="${i.done ? 'החזרה לרשימה' : 'סימון שנקנה'}: ${esc(i.name)}" style="width:44px;height:44px;margin:-4px -12px -4px -12px;border:0;background:none;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0">${i.done ? `<span style="width:20px;height:20px;border-radius:6px;background:${C.ink};display:flex;align-items:center;justify-content:center">${ic('check', 12, '#FFFFFF', 3)}</span>` : `<span style="width:20px;height:20px;border-radius:6px;border:1.5px solid #A8A8B0;box-sizing:border-box"></span>`}</button>
     <span style="flex:1;font-size:15px;${i.done ? `color:${C.muted};text-decoration:line-through` : ''}">${esc(i.name)}</span>
-    ${i.created_by && i.created_by !== me()?.id && !i.done ? `<span title="נוסף ע״י ${esc(nameOf(i.created_by))}" style="display:flex">${av(member(i.created_by), 20)}</span>` : ''}
     <button data-action="shop-del" data-id="${i.id}" aria-label="מחיקת ${esc(i.name)}" style="width:36px;height:36px;border:0;background:none;display:flex;align-items:center;justify-content:center;cursor:pointer">${ic('x', 14, C.muted, 2.2)}</button></div>`;
   return `<div class="screen">
     <header style="padding:12px 20px 8px;display:flex;flex-direction:column;gap:10px">${backLink('#/home', 'בית')}
@@ -457,7 +456,7 @@ function screenShopping() {
         <datalist id="shop-past">${past.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
         <button aria-label="הוספה לרשימה" style="width:44px;height:44px;border-radius:12px;border:0;background:${C.ink};display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0">${ic('plus', 20, '#FFFFFF', 2.2)}</button></form>
       ${st ? `<a href="#/task/${st.id}" style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:#FFFFFF;border:1px solid ${C.line};color:${C.ink};text-decoration:none">${ownerAv(st, 28)}<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:14.5px;font-weight:600">${esc(st.title)}</span><span style="font-size:12.5px;color:${C.muted}">מקושר למשימה · ${st.due_date ? fmtDate(st.due_date) : 'מתישהו'}${st.repeat ? ` · ${repeatLabel(st)}` : ''}</span></span>${ic('back', 16, C.muted)}</a>` : ''}
-      ${groups.length ? groups.map((g) => `<section style="display:flex;flex-direction:column;gap:8px"><h2 style="margin:0;padding:0 4px;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:${C.muted}">${ic(g.c.icon, 14, g.c.color, 2)}${g.c.name} <span style="font-weight:400">${g.list.length}</span></h2><div style="background:#FFFFFF;border:1px solid ${C.line};border-radius:14px;padding:0 6px 0 14px">${g.list.map(row).join('')}</div></section>`).join('')
+      ${groups.length ? groups.map((g) => `<section style="display:flex;flex-direction:column;gap:8px"><h2 style="margin:0;padding:0 4px;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:${C.muted}">${g.c.name} <span style="font-weight:400">${g.list.length}</span></h2><div style="background:#FFFFFF;border:1px solid ${C.line};border-radius:14px;padding:0 6px 0 14px">${g.list.map(row).join('')}</div></section>`).join('')
         : `<div style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:28px 0;text-align:center">${ic('t_cart', 34, '#A9B0AB', 1.6)}<span style="font-size:15px;font-weight:500">הרשימה ריקה</span><span style="font-size:13px;color:${C.muted}">כל מה שתוסיפו כאן יופיע מיד גם אצל השני</span></div>`}
       ${bought.length ? `<section style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;justify-content:space-between;padding:0 4px"><h2 style="margin:0;font-size:13px;font-weight:500;color:${C.muted}">נקנו ${bought.length}</h2></div><div style="background:#FFFFFF;border:1px solid ${C.line};border-radius:14px;padding:0 6px 0 14px">${bought.map(row).join('')}</div></section>` : ''}
       ${ui.error ? `<p class="err">${esc(ui.error)}</p>` : ''}
@@ -883,6 +882,8 @@ function pushRow() {
   const on = !!ui.pushOn;
   return `<div style="display:flex;align-items:center;gap:10px;min-height:60px">${ic('alert', 16, C.muted)}<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:14.5px">פוש על משימות באיחור</span><span style="font-size:12.5px;color:${C.muted}">כל יום ב-10:00, רק על המשימות שלך והמשותפות</span></span>${switchBtn(on, 'פוש על משימות באיחור', `data-action="push-toggle"`)}</div>
     ${on ? `<button data-action="push-test" style="display:flex;align-items:center;gap:10px;min-height:44px;border:0;border-top:1px solid ${C.line};background:none;padding:0;color:${C.link};font-size:14px;cursor:pointer;text-align:start;width:100%;font-family:inherit">${ic('bell', 16, C.link)}שליחת התראת בדיקה</button>` : ''}
+    ${ui.pushBusy ? `<p style="margin:0 0 12px;font-size:12.5px;color:${C.muted}">מפעילים…</p>` : ''}
+    ${ui.pushError ? `<p role="alert" style="margin:0 0 12px;font-size:13px;color:${C.red};line-height:1.45">${esc(ui.pushError)}</p>` : ''}
     ${isIOS() && !standalone() ? `<p style="margin:0 0 12px;font-size:12.5px;color:${C.muted};line-height:1.45">באייפון התראות עובדות רק כשפותחים את האפליקציה מהאייקון במסך הבית.</p>` : ''}`;
 }
 async function enablePush() {
@@ -1033,12 +1034,17 @@ document.addEventListener('click', async (e) => {
   if (a === 'show-add-sub') { ui.addSub = id; render(); document.getElementById('sub-input')?.focus(); return; }
   if (a === 'mark-read') { try { localStorage.setItem(SEEN_KEY(), new Date().toISOString()); } catch {} return render(); }
   if (a === 'push-toggle') {
-    const was = !!ui.pushOn;
-    await run(() => (was ? disablePush() : enablePush()));
-    if (!ui.error) { ui.pushOn = !was; toast(was ? 'ההתראות כובו' : 'ההתראות הופעלו · תזכורת כל יום ב-10:00'); render(); }
-    return;
+    const was = !!ui.pushOn; ui.pushError = ''; ui.pushBusy = true; render();
+    try { await (was ? disablePush() : enablePush()); ui.pushOn = !was; toast(was ? 'ההתראות כובו' : 'ההתראות הופעלו · תזכורת כל יום ב-10:00'); }
+    catch (e) { ui.pushError = /fetch|network/i.test(String(e?.message)) ? 'אין חיבור לשירות ההתראות. בדקו את האינטרנט ונסו שוב' : (e?.message || String(e)); }
+    ui.pushBusy = false; render(); return;
   }
-  if (a === 'push-test') { let n = 0; await run(async () => { n = await api.testPush(); }); if (!ui.error) toast(n ? 'נשלחה התראת בדיקה' : 'לא נמצא מכשיר מחובר. נסו לכבות ולהפעיל שוב'); return; }
+  if (a === 'push-test') {
+    ui.pushError = ''; let n = 0;
+    try { n = await api.testPush(); toast(n ? 'נשלחה התראת בדיקה' : 'לא נמצא מכשיר מחובר. נסו לכבות ולהפעיל שוב'); }
+    catch (e) { ui.pushError = e?.message || String(e); }
+    render(); return;
+  }
   if (a === 'pref') { const k = el.dataset.key; try { localStorage.setItem(`bayit-pref-${k}`, prefOn(k) ? '0' : '1'); } catch {} return render(); }
   if (a === 'auth-mode') { ui.authMode = el.dataset.mode; ui.error = ''; return render(); }
   if (a === 'signout') return run(() => api.signOut());
